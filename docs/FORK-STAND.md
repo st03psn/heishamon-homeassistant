@@ -99,11 +99,14 @@ Danach (Reihenfolge des Plans): Anlagenlernen (Beobachtungen mit Beleg: z. B. �
 1. Prüfung und Merge von #17, dann einspielen (Abschnitt 5), Schattenmodus einschalten, Parameter auf die Werte der eigenen Automationen setzen und die Schattenentscheidungen mit dem vergleichen, was die Automationen tun.
 2. Offene Punkte vor dem Scharfschalten:
    * Zustand der Module (Pause des Überheizschutzes, Fenster) geht bei Neustart und Neuladen verloren; behalten.
-   * Flüsterstufe 4 („Scheduled“): bei Ist = 4 nicht schreiben oder bewusst überschreiben, vor dem Scharfschalten entscheiden. Heute gilt 4 als anderer Wert („würde schreiben“).
+   * Flüstermodus-Zeitprogramm: Die Firmware kennt `SetQuietMode` nur mit 0 bis 3; das Zeitprogramm ist ein eigener Schalter (`SetQuietModeSchedule`, Rückmeldung `Quiet_Mode_Schedule`). Ist es an, hat `quiet_mode` keine Meinung (Begründung `reason_quiet_schedule_on`); unbekannt zählt als aus. Die „4 = Scheduled“ der Auswahl-Entität stammt aus dem Original der Integration und ist für die M-Serie nicht belegt; die Regelung nutzt sie nicht. Beim Besitzer ist das Zeitprogramm aus.
    * Sprachwechsel von Home Assistant greift bei den Begründungstexten erst nach Neuladen.
    * Optionsablauf: Änderungen im ersten Schritt gehen verloren, wenn der Schritt „Regelung (Beta)“ abgebrochen wird (Hinweis steht in der Beschreibung des Schritts).
    * `BundleClient` beim Verdrahten mit dem Eintrag stoppen (`async_attach_to_entry` bzw. `async_stop` an `entry.async_on_unload`).
-   * Übergabe einer langen Überheizschutz-Pause an das automatische Einschalten; Ersatz-Referenzraum, wenn der Raumsensor ausfällt; Handeingriff von Änderungen trennen, die WP oder HeishaMon selbst machen.
+   * Der Bündel-Client ist nach der Nachprüfung gehärtet (Abo-Rennen beim Stoppen, kein Neustart nach dem Stopp, kein Hängen am Abo: eine Frist für Abo, Senden und Antwort, keine nie abgeholte Exception). Neu: Wer ihn verdrahtet, bekommt `BundleError("not_subscribed")`, wenn nichts gesendet wurde (Ergebnis bekannt), und `BundleTimeoutError`, wenn gesendet wurde und keine Antwort kam (Ergebnis unbekannt).
+   * Zeitrückspruch (Uhr wird zurückgestellt): `policy.py` zählt jetzt ab „jetzt“. **Noch nicht** behandelt: Handeingriff-Haltezeit im Schiedsrichter (`override_until`, `expected_until`) und Zeitstempel in den Modulen (z. B. `wanted_off_at`, `near_since`); dort verlängert ein Rückspruch die Haltezeit um den Sprung.
+   * Entschieden (Besitzer): kein Ersatz-Referenzraum bei Ausfall des Raumsensors (Überheizschutz tut dann nichts bzw. beendet die Pause), keine maximale Pausendauer des Überheizschutzes (nur der Raum entscheidet), keine Betriebsart-Alternative zum Ausschalten.
+   * Offen: Handeingriff von Änderungen trennen, die WP oder HeishaMon selbst machen (echte Eingriffe von Hand müssen weiter zählen; Fälle der Fehlerkennung vom Besitzer abwarten).
 3. Scharf schalten Modul für Modul (eigener PR): `LiveWriter` über `BundleClient`, Ergebnis mit den Rückmeldethemen prüfen.
 4. Das Anlagenwissen (Beobachtungen mit Beleg) in die Integration übernehmen (Anlagenlernen).
 5. Beim Original einreichen: [UPSTREAM-EINREICHEN.md in der Firmware, Abschnitt 5](https://github.com/st03psn/HeishaMon/blob/develop/docs/UPSTREAM-EINREICHEN.md).

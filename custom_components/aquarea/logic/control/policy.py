@@ -52,6 +52,11 @@ def check_write(
 ) -> WriteVerdict:
     """Judge writing `value` now; also follows how long the value is decided."""
     now = snapshot.now
+    # the clock went back: count from now instead of waiting until it catches up
+    if state.last_write_at is not None and state.last_write_at > now:
+        state.last_write_at = now
+    if state.decided_since is not None and state.decided_since > now:
+        state.decided_since = now
     if value is None or not same_value(value, state.decided):
         state.decided = value
         state.decided_since = now

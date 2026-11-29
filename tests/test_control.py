@@ -107,6 +107,18 @@ def test_temperature_in_celsius():
     assert temperature_in_celsius("abc", "°C") is None
 
 
+def test_snapshot_reads_the_quiet_mode_time_program():
+    from custom_components.aquarea.control import build_snapshot
+
+    def snapshot(**topics):
+        return build_snapshot(0.0, dict(HEATING, **topics), True, None, 21.0, None)
+
+    assert snapshot(Quiet_Mode_Schedule="1").quiet_schedule is True
+    assert snapshot(Quiet_Mode_Schedule="0").quiet_schedule is False
+    # an older firmware does not publish it
+    assert snapshot().quiet_schedule is None
+
+
 # --- options flow ---
 
 

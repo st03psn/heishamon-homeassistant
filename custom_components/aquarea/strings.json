@@ -1511,6 +1511,9 @@
     "reason_quiet_off": {
       "message": "Outdoor {outdoor} °C (damped) below {low} °C: off"
     },
+    "reason_quiet_schedule_on": {
+      "message": "The heat pump's own quiet mode time program is on, the level is left alone"
+    },
     "reason_run_ext_active": {
       "message": "Shutdown near, room {room} °C below target {target} °C: shift {shift} K"
     },

@@ -39,7 +39,7 @@ class Priority(IntEnum):
 
 @dataclass(frozen=True)
 class QuietSetting:
-    """Quiet mode level (0 off, 1-3, 4 scheduled), priority (0 sound, 1 capacity)
+    """Quiet mode level (0 off, 1-3), priority (0 sound, 1 capacity)
     and heating control (0 comfort, 1 efficiency).
 
     In a proposal, None means: this part is left as it is. In the value the
@@ -153,6 +153,9 @@ class ControlSnapshot:
     room: Optional[float] = None
     second_room: Optional[float] = None
     quiet: Optional[QuietSetting] = None
+    # the heat pump's own quiet mode time program is on (its clock switches the
+    # quiet mode on and off, whatever level is set); None while not reported
+    quiet_schedule: Optional[bool] = None
     # seconds the compressor runs now, None while it is not running
     run_seconds: Optional[float] = None
     # seconds since the compressor stopped, None while it runs or when not known

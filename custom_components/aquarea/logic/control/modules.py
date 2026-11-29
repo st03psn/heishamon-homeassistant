@@ -118,6 +118,10 @@ class QuietModeModule:
     def evaluate(self, inputs: Inputs) -> list[Proposal]:
         snapshot = inputs.snapshot
         params = inputs.params
+        if snapshot.quiet_schedule is True:
+            # the heat pump's own time program switches the quiet mode on its clock:
+            # writing a level would fight it, so no opinion (an unknown state counts as off)
+            return [self._none("reason_quiet_schedule_on")]
         if snapshot.room_mode is None:
             return [self._none("reason_mode_unknown")]
         if snapshot.room_mode == "cooling":

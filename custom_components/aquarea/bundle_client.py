@@ -49,6 +49,8 @@ class BundleClient:
         self._unsubscribe: Optional[CALLBACK_TYPE] = None
         # two sends at the same time subscribe once
         self._subscribe_lock = asyncio.Lock()
+        # a stopped client never subscribes or publishes again; create a new one
+        self._stopped = False
 
     def async_attach_to_entry(self, entry: Any) -> None:
         """Stop the client when the config entry is unloaded."""
@@ -63,14 +65,22 @@ class BundleClient:
         return f"{self.mqtt_prefix}commands/result"
 
     async def async_start(self) -> None:
+        if self._stopped:
+            raise BundleError("stopped")
         async with self._subscribe_lock:
             if self._unsubscribe is None:
-                self._unsubscribe = await mqtt.async_subscribe(
+                unsubscribe = await mqtt.async_subscribe(
                     self.hass, self.result_topic, self._result_received, 1
                 )
+                if self._stopped:
+                    # stopped while the subscription was being made: do not keep it
+                    unsubscribe()
+                    raise BundleError("stopped")
+                self._unsubscribe = unsubscribe
 
     @callback
     def async_stop(self) -> None:
+        self._stopped = True
         if self._unsubscribe is not None:
             self._unsubscribe()
             self._unsubscribe = None
@@ -78,6 +88,8 @@ class BundleClient:
             if not future.done():
                 # the caller gets an error of the bundle, not a cancelled task
                 future.set_exception(BundleError("stopped"))
+                # nobody may be waiting any more (publish failed, caller cancelled)
+                future.exception()
         self._pending.clear()
 
     async def async_send(
@@ -87,22 +99,33 @@ class BundleClient:
 
         Raises BundleError when the bundle cannot be built, BundleRefusedError
         when HeishaMon refuses it as a whole and BundleTimeoutError when no
-        result comes in time.
+        result comes in time. BundleError("stopped") after the bundle went out
+        means the outcome is unknown, like a timeout.
         """
-        await self.async_start()
+        if self._stopped:
+            raise BundleError("stopped")
         bundle_id = uuid.uuid4().hex[:16]
         message = build_request(bundle_id, commands)
         future: asyncio.Future[BundleResult] = self.hass.loop.create_future()
         self._pending[bundle_id] = future
+        published = False
         try:
-            # never retained: a retained bundle would run again on every reconnect
-            await mqtt.async_publish(self.hass, self.request_topic, message, 1, False)
-            try:
-                result = await asyncio.wait_for(future, timeout)
-            except asyncio.TimeoutError as error:
-                raise BundleTimeoutError("no_result") from error
+            # one limit for subscribing, publishing and waiting for the result
+            async with asyncio.timeout(timeout):
+                await self.async_start()
+                # never retained: a retained bundle would run again on every reconnect
+                published = True
+                await mqtt.async_publish(self.hass, self.request_topic, message, 1, False)
+                result = await future
+        except TimeoutError as error:
+            if not published:
+                # nothing was sent, so the outcome is known
+                raise BundleError("not_subscribed") from error
+            raise BundleTimeoutError("no_result") from error
         finally:
             self._pending.pop(bundle_id, None)
+            if future.done() and not future.cancelled():
+                future.exception()
         if result.error is not None:
             raise BundleRefusedError(result.error)
         return result
