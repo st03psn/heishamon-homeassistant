@@ -635,6 +635,18 @@ def test_policy_settle_time_and_min_interval():
     assert check_write(Actuator.QUIET, QuietSetting(1, 1, 1), q, state, ControlParams()).reason.key == "write_settling"
 
 
+def test_policy_clock_going_back_blocks_for_one_interval_only():
+    # written at 10:00, then the clock is set back by an hour
+    state = WriteState(last_write_at=600 * MIN, decided=False, decided_since=600 * MIN)
+    back = snap(540 * MIN, heatpump_on=True)
+    v = check_write(Actuator.MAIN_SWITCH, False, back, state, ControlParams())
+    # not "settled" and not "min interval" for the whole hour, but counted from now
+    assert v.reason.key in ("write_settling", "write_min_interval")
+    assert state.last_write_at == 540 * MIN and state.decided_since == 540 * MIN
+    later = replace(back, now=546 * MIN)
+    assert check_write(Actuator.MAIN_SWITCH, False, later, state, ControlParams()).write is True
+
+
 def test_same_value():
     assert same_value(1.0, 1.004)
     assert not same_value(1.0, None)

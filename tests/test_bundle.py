@@ -201,3 +201,105 @@ async def test_attach_to_entry_stops_on_unload(hass, mqtt_mock):
     assert entry.callbacks == [client.async_stop]
     entry.callbacks[0]()
     assert client._unsubscribe is None
+
+
+# --- stopping and limits ---
+
+
+async def test_stop_during_a_slow_subscribe_keeps_no_subscription(hass, mqtt_mock, ids, monkeypatch):
+    release = asyncio.Event()
+    unsubscribed = []
+
+    async def slow_subscribe(*args, **kwargs):
+        await release.wait()
+        return lambda: unsubscribed.append(args[1])
+
+    monkeypatch.setattr("custom_components.aquarea.bundle_client.mqtt.async_subscribe", slow_subscribe)
+    client = BundleClient(hass, PREFIX)
+    task = hass.async_create_task(client.async_send({"SetQuietMode": "1"}, timeout=5))
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    client.async_stop()
+    release.set()
+    with pytest.raises(BundleError, match="stopped"):
+        await task
+    # the subscription that arrived after the stop was given back at once
+    assert unsubscribed == [f"{PREFIX}commands/result"]
+    assert client._unsubscribe is None
+    assert _sent(mqtt_mock) == []
+
+
+async def test_send_after_stop_does_not_subscribe_or_publish(hass, mqtt_mock, ids, monkeypatch):
+    calls = []
+
+    async def counting(*args, **kwargs):
+        calls.append(args[1])
+        return lambda: None
+
+    monkeypatch.setattr("custom_components.aquarea.bundle_client.mqtt.async_subscribe", counting)
+    client = BundleClient(hass, PREFIX)
+    client.async_stop()
+    with pytest.raises(BundleError, match="stopped"):
+        await client.async_send({"SetQuietMode": "1"})
+    with pytest.raises(BundleError, match="stopped"):
+        await client.async_start()
+    assert calls == []
+    assert _sent(mqtt_mock) == []
+
+
+async def test_a_slow_subscribe_ends_within_the_timeout(hass, mqtt_mock, ids, monkeypatch):
+    async def never(*args, **kwargs):
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr("custom_components.aquarea.bundle_client.mqtt.async_subscribe", never)
+    client = BundleClient(hass, PREFIX)
+    with pytest.raises(BundleError, match="not_subscribed") as caught:
+        await client.async_send({"SetQuietMode": "1"}, timeout=0.05)
+    # nothing went out, so this is not "outcome unknown"
+    assert not isinstance(caught.value, BundleTimeoutError)
+    assert _sent(mqtt_mock) == []
+    assert client._pending == {}
+    # the lock is free again: a second send is not stuck behind the first
+    with pytest.raises(BundleError, match="not_subscribed"):
+        await client.async_send({"SetQuietMode": "1"}, timeout=0.05)
+    client.async_stop()
+
+
+async def test_a_slow_publish_is_an_unknown_outcome(hass, mqtt_mock, ids, monkeypatch):
+    async def never(*args, **kwargs):
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr("custom_components.aquarea.bundle_client.mqtt.async_publish", never)
+    client = BundleClient(hass, PREFIX)
+    with pytest.raises(BundleTimeoutError):
+        await client.async_send({"SetQuietMode": "1"}, timeout=0.05)
+    assert client._pending == {}
+    client.async_stop()
+
+
+async def test_stop_while_publishing_leaves_no_unretrieved_exception(hass, mqtt_mock, ids, monkeypatch):
+    release = asyncio.Event()
+
+    async def failing_publish(*args, **kwargs):
+        await release.wait()
+        raise RuntimeError("mqtt is gone")
+
+    monkeypatch.setattr("custom_components.aquarea.bundle_client.mqtt.async_publish", failing_publish)
+    reported = []
+    hass.loop.set_exception_handler(lambda loop, context: reported.append(context))
+    client = BundleClient(hass, PREFIX)
+    task = hass.async_create_task(client.async_send({"SetQuietMode": "1"}, timeout=5))
+    for _ in range(50):
+        if client._pending:
+            break
+        await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    client.async_stop()
+    release.set()
+    with pytest.raises(RuntimeError):
+        await task
+    import gc
+
+    gc.collect()
+    await asyncio.sleep(0)
+    assert not [c for c in reported if "never retrieved" in c.get("message", "")]
