@@ -99,7 +99,8 @@ class BundleClient:
 
         Raises BundleError when the bundle cannot be built, BundleRefusedError
         when HeishaMon refuses it as a whole and BundleTimeoutError when no
-        result comes in time.
+        result comes in time. BundleError("stopped") after the bundle went out
+        means the outcome is unknown, like a timeout.
         """
         if self._stopped:
             raise BundleError("stopped")

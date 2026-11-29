@@ -296,8 +296,14 @@ async def test_stop_while_publishing_leaves_no_unretrieved_exception(hass, mqtt_
     await asyncio.sleep(0)
     client.async_stop()
     release.set()
-    with pytest.raises(RuntimeError):
+    # no pytest.raises here: it keeps the traceback, and with it the future, alive
+    try:
         await task
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("the failing publish must reach the caller")
+    task = client = None
     import gc
 
     gc.collect()
