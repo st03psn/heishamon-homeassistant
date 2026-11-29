@@ -64,6 +64,93 @@
     "command_failed": {
       "title": "Wärmepumpe hat einen Befehl nicht übernommen",
       "description": "`{entity}` wurde auf **{expected}** gesetzt, nach {attempts} Versuchen meldet die Wärmepumpe aber weiterhin **{received}**.\n\nPrüfe, ob HeishaMon online und nicht im Nur-Lesen-Modus ist und ob die Wärmepumpe diesen Wert bei ihren aktuellen Einstellungen annimmt. Diese Meldung verschwindet, sobald der nächste Befehl dieser Entität übernommen wurde."
+    },
+    "api_key_needed": {
+      "title": "HeishaMon braucht einen API-Schlüssel ({title})",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "API-Schlüssel von HeishaMon eingeben",
+            "description": "Auf HeishaMon ist ein Web-Passwort gesetzt, die Webseiten verlangen also eine Anmeldung. Neustart und Firmware-Update aus Home Assistant brauchen den API-Schlüssel der Platine.\n\nErzeuge den API-Schlüssel auf HeishaMon (Einstellungen → System) und gib ihn hier ein. Er wird in den Optionen der Integration gespeichert und kann dort später geändert werden.",
+            "data": {
+              "api_key": "HeishaMon-API-Schlüssel"
+            },
+            "data_description": {
+              "api_key": "32 Hexadezimalzeichen."
+            }
+          }
+        },
+        "error": {
+          "invalid_api_key": "Der API-Schlüssel muss aus genau 32 Hexadezimalzeichen bestehen."
+        },
+        "abort": {
+          "entry_not_found": "Der HeishaMon-Eintrag existiert nicht mehr.",
+          "no_fingerprint": "HeishaMon hat noch keinen Zertifikats-Fingerabdruck gemeldet. Prüfe, ob HTTPS auf der Platine läuft, und versuche es erneut."
+        }
+      }
+    },
+    "https_fingerprint_needed": {
+      "title": "HeishaMon nutzt HTTPS: Zertifikat bestätigen ({title})",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "HTTPS mit dem Zertifikat von HeishaMon nutzen",
+            "description": "Auf HeishaMon läuft HTTPS, Home Assistant nutzt es für Neustart und Firmware-Update aber noch nicht.\n\nDie Platine meldet diesen Zertifikats-Fingerabdruck (SHA-256):\n\n`{reported}`\n\nVergleiche ihn mit dem Fingerabdruck auf der Einstellungsseite von HeishaMon. Nur wenn beide gleich sind, bestätigen: HTTPS wird eingeschaltet, dieser Fingerabdruck in den Optionen der Integration gespeichert und die Integration neu geladen. Vorher prüft Home Assistant, dass die Platine wirklich dieses Zertifikat ausliefert."
+          }
+        },
+        "abort": {
+          "entry_not_found": "Der HeishaMon-Eintrag existiert nicht mehr.",
+          "no_fingerprint": "HeishaMon hat noch keinen Zertifikats-Fingerabdruck gemeldet. Prüfe, ob HTTPS auf der Platine läuft, und versuche es erneut.",
+          "https_not_running": "Auf HeishaMon läuft (inzwischen) kein HTTPS. Starte zuerst HTTPS auf der Platine; die Meldung erscheint wieder, sobald es läuft."
+        },
+        "error": {
+          "fingerprint_changed": "Die Platine hat inzwischen einen anderen Fingerabdruck gemeldet. Bitte erneut vergleichen.",
+          "fingerprint_mismatch": "Die Platine liefert ein anderes Zertifikat als das gemeldete. Es wurde nichts geändert. Prüfe, ob es sich wirklich um dein HeishaMon handelt.",
+          "cannot_connect": "Es konnte keine HTTPS-Verbindung zu HeishaMon aufgebaut werden, um das Zertifikat zu prüfen. Prüfe, ob die Platine erreichbar ist und HTTPS läuft, und versuche es erneut."
+        }
+      }
+    },
+    "https_fingerprint_needed_http_off": {
+      "title": "HeishaMon bietet kein HTTP mehr: auf HTTPS umstellen ({title})",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "HTTPS mit dem Zertifikat von HeishaMon nutzen",
+            "description": "Auf HeishaMon ist einfaches HTTP ausgeschaltet, Home Assistant spricht aber noch HTTP mit der Platine. Neustart und Firmware-Update aus Home Assistant funktionieren überhaupt nicht, bis HTTPS genutzt wird.\n\nDie Platine meldet diesen Zertifikats-Fingerabdruck (SHA-256):\n\n`{reported}`\n\nVergleiche ihn mit dem Fingerabdruck auf der Einstellungsseite von HeishaMon. Nur wenn beide gleich sind, bestätigen: HTTPS wird eingeschaltet, dieser Fingerabdruck in den Optionen der Integration gespeichert und die Integration neu geladen. Vorher prüft Home Assistant, dass die Platine wirklich dieses Zertifikat ausliefert."
+          }
+        },
+        "abort": {
+          "entry_not_found": "Der HeishaMon-Eintrag existiert nicht mehr.",
+          "no_fingerprint": "HeishaMon hat noch keinen Zertifikats-Fingerabdruck gemeldet. Prüfe, ob HTTPS auf der Platine läuft, und versuche es erneut.",
+          "https_not_running": "Auf HeishaMon läuft (inzwischen) kein HTTPS. Starte zuerst HTTPS auf der Platine; die Meldung erscheint wieder, sobald es läuft."
+        },
+        "error": {
+          "fingerprint_changed": "Die Platine hat inzwischen einen anderen Fingerabdruck gemeldet. Bitte erneut vergleichen.",
+          "fingerprint_mismatch": "Die Platine liefert ein anderes Zertifikat als das gemeldete. Es wurde nichts geändert. Prüfe, ob es sich wirklich um dein HeishaMon handelt.",
+          "cannot_connect": "Es konnte keine HTTPS-Verbindung zu HeishaMon aufgebaut werden, um das Zertifikat zu prüfen. Prüfe, ob die Platine erreichbar ist und HTTPS läuft, und versuche es erneut."
+        }
+      }
+    },
+    "https_fingerprint_changed": {
+      "title": "Zertifikat von HeishaMon hat sich geändert ({title})",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Neues Zertifikat von HeishaMon übernehmen",
+            "description": "HeishaMon meldet ein anderes Zertifikat als das in Home Assistant gespeicherte. Bis es übernommen ist, schlagen Neustart und Firmware-Update aus Home Assistant fehl.\n\nGespeicherter Fingerabdruck (SHA-256):\n\n`{stored}`\n\nVon der Platine gemeldet:\n\n`{reported}`\n\nEin neues Zertifikat ist zu erwarten, nachdem es auf der Platine neu erzeugt oder hochgeladen wurde. Vergleiche den gemeldeten Fingerabdruck mit dem auf der Einstellungsseite von HeishaMon. Nur wenn beide gleich sind, bestätigen, um ihn zu speichern (Home Assistant prüft vorher, dass die Platine es wirklich ausliefert); andernfalls gibt sich womöglich jemand als die Platine aus."
+          }
+        },
+        "abort": {
+          "entry_not_found": "Der HeishaMon-Eintrag existiert nicht mehr.",
+          "no_fingerprint": "HeishaMon hat noch keinen Zertifikats-Fingerabdruck gemeldet. Prüfe, ob HTTPS auf der Platine läuft, und versuche es erneut.",
+          "https_not_running": "Auf HeishaMon läuft (inzwischen) kein HTTPS. Starte zuerst HTTPS auf der Platine; die Meldung erscheint wieder, sobald es läuft."
+        },
+        "error": {
+          "fingerprint_changed": "Die Platine hat inzwischen einen anderen Fingerabdruck gemeldet. Bitte erneut vergleichen.",
+          "fingerprint_mismatch": "Die Platine liefert ein anderes Zertifikat als das gemeldete. Es wurde nichts geändert. Prüfe, ob es sich wirklich um dein HeishaMon handelt.",
+          "cannot_connect": "Es konnte keine HTTPS-Verbindung zu HeishaMon aufgebaut werden, um das Zertifikat zu prüfen. Prüfe, ob die Platine erreichbar ist und HTTPS läuft, und versuche es erneut."
+        }
+      }
     }
   },
   "entity": {

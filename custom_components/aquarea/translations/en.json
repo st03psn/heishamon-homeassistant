@@ -64,6 +64,93 @@
     "command_failed": {
       "title": "Heat pump did not take over a command",
       "description": "`{entity}` was set to **{expected}**, but after {attempts} attempts the heat pump still reports **{received}**.\n\nCheck that HeishaMon is online and not in listen-only mode, and that the heat pump accepts this value in its current settings. This message disappears when the next command of this entity is taken over."
+    },
+    "api_key_needed": {
+      "title": "HeishaMon needs an API key ({title})",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Enter the HeishaMon API key",
+            "description": "A web password is set on HeishaMon, so its web pages require a login. Reboot and firmware update from Home Assistant need the API key of the board.\n\nCreate the API key on HeishaMon (Settings → System) and enter it here. It is stored in the options of the integration, where you can also change it later.",
+            "data": {
+              "api_key": "HeishaMon API key"
+            },
+            "data_description": {
+              "api_key": "32 hexadecimal characters."
+            }
+          }
+        },
+        "error": {
+          "invalid_api_key": "The API key must consist of exactly 32 hexadecimal characters."
+        },
+        "abort": {
+          "entry_not_found": "The HeishaMon entry no longer exists.",
+          "no_fingerprint": "HeishaMon has not reported a certificate fingerprint yet. Make sure HTTPS is running on the board and try again."
+        }
+      }
+    },
+    "https_fingerprint_needed": {
+      "title": "HeishaMon runs HTTPS: confirm its certificate ({title})",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Use HTTPS with the certificate of HeishaMon",
+            "description": "HTTPS is running on HeishaMon, but Home Assistant does not use it for reboot and firmware update yet.\n\nThe board reports this certificate fingerprint (SHA-256):\n\n`{reported}`\n\nCompare it with the fingerprint shown on the settings page of HeishaMon. Only if both are the same, confirm: HTTPS is switched on and this fingerprint is stored in the options of the integration, which is then reloaded. Before that, Home Assistant checks that the board really serves this certificate."
+          }
+        },
+        "abort": {
+          "entry_not_found": "The HeishaMon entry no longer exists.",
+          "no_fingerprint": "HeishaMon has not reported a certificate fingerprint yet. Make sure HTTPS is running on the board and try again.",
+          "https_not_running": "HTTPS is not running on HeishaMon (anymore). Start HTTPS on the board first; this message reappears once it runs."
+        },
+        "error": {
+          "fingerprint_changed": "The board reported a different fingerprint in the meantime. Compare again.",
+          "fingerprint_mismatch": "The board serves a different certificate than the one it reports. Nothing was changed. Check that this is really your HeishaMon.",
+          "cannot_connect": "Could not open an HTTPS connection to HeishaMon to check its certificate. Make sure the board is reachable and HTTPS is running, then try again."
+        }
+      }
+    },
+    "https_fingerprint_needed_http_off": {
+      "title": "HeishaMon serves no HTTP anymore: switch to HTTPS ({title})",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Use HTTPS with the certificate of HeishaMon",
+            "description": "Plain HTTP is switched off on HeishaMon, but Home Assistant still talks HTTP to it. Reboot and firmware update from Home Assistant cannot work at all until HTTPS is used.\n\nThe board reports this certificate fingerprint (SHA-256):\n\n`{reported}`\n\nCompare it with the fingerprint shown on the settings page of HeishaMon. Only if both are the same, confirm: HTTPS is switched on and this fingerprint is stored in the options of the integration, which is then reloaded. Before that, Home Assistant checks that the board really serves this certificate."
+          }
+        },
+        "abort": {
+          "entry_not_found": "The HeishaMon entry no longer exists.",
+          "no_fingerprint": "HeishaMon has not reported a certificate fingerprint yet. Make sure HTTPS is running on the board and try again.",
+          "https_not_running": "HTTPS is not running on HeishaMon (anymore). Start HTTPS on the board first; this message reappears once it runs."
+        },
+        "error": {
+          "fingerprint_changed": "The board reported a different fingerprint in the meantime. Compare again.",
+          "fingerprint_mismatch": "The board serves a different certificate than the one it reports. Nothing was changed. Check that this is really your HeishaMon.",
+          "cannot_connect": "Could not open an HTTPS connection to HeishaMon to check its certificate. Make sure the board is reachable and HTTPS is running, then try again."
+        }
+      }
+    },
+    "https_fingerprint_changed": {
+      "title": "Certificate of HeishaMon has changed ({title})",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Adopt the new certificate of HeishaMon",
+            "description": "HeishaMon reports another certificate than the one stored in Home Assistant. Until it is adopted, reboot and firmware update from Home Assistant fail.\n\nStored fingerprint (SHA-256):\n\n`{stored}`\n\nReported by the board:\n\n`{reported}`\n\nA new certificate is expected after it was regenerated or uploaded on the board. Compare the reported fingerprint with the one shown on the settings page of HeishaMon. Only if both are the same, confirm to store it (Home Assistant first checks that the board really serves it); otherwise someone may be impersonating the board."
+          }
+        },
+        "abort": {
+          "entry_not_found": "The HeishaMon entry no longer exists.",
+          "no_fingerprint": "HeishaMon has not reported a certificate fingerprint yet. Make sure HTTPS is running on the board and try again.",
+          "https_not_running": "HTTPS is not running on HeishaMon (anymore). Start HTTPS on the board first; this message reappears once it runs."
+        },
+        "error": {
+          "fingerprint_changed": "The board reported a different fingerprint in the meantime. Compare again.",
+          "fingerprint_mismatch": "The board serves a different certificate than the one it reports. Nothing was changed. Check that this is really your HeishaMon.",
+          "cannot_connect": "Could not open an HTTPS connection to HeishaMon to check its certificate. Make sure the board is reachable and HTTPS is running, then try again."
+        }
+      }
     }
   },
   "entity": {

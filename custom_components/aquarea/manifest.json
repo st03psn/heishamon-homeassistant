@@ -10,7 +10,8 @@
   "config_flow": true,
   "dependencies": [
     "mqtt",
-    "integration"
+    "integration",
+    "repairs"
   ],
   "documentation": "https://github.com/kamaradclimber/heishamon-homeassistant",
   "integration_type": "hub",

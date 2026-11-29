@@ -11,6 +11,7 @@ from homeassistant.helpers.storage import Store
 
 from homeassistant.helpers import entity_registry as er
 
+from .access import AccessMonitor, async_delete_issues
 from .const import DOMAIN, OBSOLETE_SUB_DEVICES, SUB_DEVICES, DeviceType, Feature
 from .definitions.arrange import SUB_DEVICE_OF_TOPIC
 from .definitions.binary_sensors import build_binary_sensors
@@ -139,6 +140,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await tracker.async_start()
     await hub.async_start()
+    access = AccessMonitor(hass, entry, mqtt_topic)
+    hass.data[DOMAIN][entry.entry_id]["access"] = access
+    await access.async_start()
+    entry.async_on_unload(access.async_stop)
     visibility = ChildVisibility(hass, entry, hub, topic_ids_of_commands(descriptions, mqtt_topic))
     visibility.start()
     entry.async_on_unload(visibility.stop)
@@ -154,6 +159,7 @@ async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> Non
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Remove what the integration stored for this entry."""
+    async_delete_issues(hass, entry.entry_id)
     await FeatureTracker(hass, entry, []).async_remove_storage()
     await Store(hass, 1, storage_key(entry.entry_id)).async_remove()
 
