@@ -19,6 +19,8 @@ Just make sure you have an MQTT integration configured. Heishamon mqtt messages 
 
 This fork (`st03psn/heishamon-homeassistant`) adds the topics and commands of an extended HeishaMon firmware (`st03psn/HeishaMon`, branch `aquarea-parity-draft`) and a few changes to the integration itself. They were tested on M series only; may work on other series, not tested there.
 
+The state of the fork and the plan for further work are described (in German) in [docs/FORK-STAND.md](docs/FORK-STAND.md).
+
 ### Firmware compatibility
 
 | HeishaMon firmware | What you get |
