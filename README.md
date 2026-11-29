@@ -97,6 +97,16 @@ The sensor `Last setting change` shows the newest change and lists the last 20 i
 
 The binary sensor `Fault` is on while the heat pump reports a fault code (TOP44); its attributes hold the code and its meaning. A Repairs issue (Settings > System > Repairs) is shown at the same time and disappears when the fault is gone. Code meanings come from the error code tables of the H, J, K, L and M series service manuals. A fault can be reset with the button `Reset fault code` (SetReset) once its cause is removed.
 
+### Login and HTTPS of HeishaMon
+
+Firmware that publishes its access state (`<prefix>access/login`, `https`, `http_mode`, `fingerprint`) gets Repairs issues when the options of the integration do not fit it; older firmware publishes nothing and gets none:
+
+- `API key needed`: a web password is set on HeishaMon but no API key is in the options. Reboot and firmware update need it; the repair asks for the key (created on HeishaMon under Settings → System).
+- `HTTPS: confirm the certificate`: HTTPS runs on HeishaMon but the options do not use HTTPS with a fingerprint, or plain HTTP is off while the options still use HTTP (then reboot and firmware update cannot work at all).
+- `Certificate has changed`: the board reports another fingerprint than the stored one.
+
+The HTTPS repairs show the fingerprint the board reports; compare it with the one on the HeishaMon settings page. Only on confirmation is HTTPS switched on and the fingerprint stored (other options are kept) and the integration reloaded. Nothing is adopted automatically. The issues disappear when the condition is gone.
+
 ### Entity names
 
 In German, names use the usual heating abbreviations: AT (Außentemperatur), VLT/RLT (Vor-/Rücklauftemperatur), WW (Warmwasser), WP (Wärmepumpe), ΔT (Spreizung). "Platine" marks functions of the real optional PCB, "EMU" the optional PCB emulated by HeishaMon, "Zone 1/2" the heating and cooling circuits. Status readbacks of a switch end in "(Status)". A name that is a single word is never abbreviated (Außentemperatur, Vorlauftemperatur).
