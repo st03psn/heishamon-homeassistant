@@ -118,6 +118,17 @@ def test_window_drops_old_samples():
     assert w.minimum(5940, 600) == 5340.0
 
 
+def test_window_clock_going_back_starts_again():
+    w = SampleWindow(3600)
+    w.add(1000, 20.0)
+    # back in time with the same value: no sample may stay in the future
+    w.add(400, 20.0)
+    assert w.coverage(700, 300) == pytest.approx(1.0)
+    assert w.minimum(700, 300) == 20.0
+    w.add(300, 21.0)
+    assert w.minimum(600, 300) == 21.0
+
+
 def test_window_repeated_value_adds_nothing():
     w = SampleWindow(600)
     w.add(0, 1.0)
@@ -547,6 +558,27 @@ def test_arbiter_quiet_part_arriving_later_is_no_override():
     arbiter.decide(snap(0, quiet=QuietSetting(0)), proposals, ControlParams())
     d = arbiter.decide(snap(60, quiet=QuietSetting(0, 0, 0)), proposals, ControlParams())
     assert d.module == "quiet_mode"
+
+
+def test_quiet_part_not_reported_by_the_heat_pump():
+    """A missing priority topic: no endless write, and turning unknown is no change by hand."""
+    wanted = QuietSetting(1, 1, 1)
+    actual = QuietSetting(1, None, None)
+    assert same_value(wanted, actual)
+    state = WriteState(decided=wanted, decided_since=-3600)
+    v = check_write(Actuator.QUIET, wanted, snap(quiet=actual), state, ControlParams())
+    assert v.write is False and v.reason.key == "write_same_value"
+    # the level still counts
+    v = check_write(Actuator.QUIET, wanted, snap(quiet=QuietSetting(0, None, None)), state, ControlParams())
+    assert v.write is True
+    arbiter = Arbiter(Actuator.QUIET)
+    proposals = [prop("quiet_mode", Priority.EFFICIENCY, wanted, Actuator.QUIET)]
+    arbiter.decide(snap(0, quiet=QuietSetting(1, 1, 1)), proposals, ControlParams())
+    d = arbiter.decide(snap(60, quiet=QuietSetting(1, None, None)), proposals, ControlParams())
+    assert d.module == "quiet_mode"
+    # a change of the level is one
+    d = arbiter.decide(snap(120, quiet=QuietSetting(2, None, None)), proposals, ControlParams())
+    assert d.module == MANUAL_MODULE
 
 
 def test_arbiter_no_opinion():

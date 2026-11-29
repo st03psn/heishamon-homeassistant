@@ -14,11 +14,17 @@ from datetime import timedelta
 from typing import Any, Optional, Protocol
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.const import (
+    ATTR_UNIT_OF_MEASUREMENT,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+    UnitOfTemperature,
+)
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
+from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .bundle_client import BundleClient
 from .const import (
@@ -68,6 +74,14 @@ def _int(value: Any) -> Optional[int]:
 def _flag(value: Any) -> Optional[bool]:
     number = _float(value)
     return None if number is None else number != 0
+
+
+def temperature_in_celsius(value: Any, unit: Any) -> Optional[float]:
+    """A sensor value in °C; None without a temperature unit (°C, °F, K)."""
+    number = _float(value)
+    if number is None or unit not in TemperatureConverter.VALID_UNITS:
+        return None
+    return TemperatureConverter.convert(number, unit, UnitOfTemperature.CELSIUS)
 
 
 def build_snapshot(
@@ -132,14 +146,24 @@ class DecisionWriter(Protocol):
 
 
 class ShadowWriter:
-    """Writes nothing; counts what would have been written."""
+    """Writes nothing; counts the decisions that would have been written.
+
+    The policy never sees a write in shadow mode, so a decision that may be
+    written stays so on every evaluation. It is counted once, when it is new
+    (another value, module or verdict), like the decision log.
+    """
 
     def __init__(self) -> None:
         self.would_write: dict[str, int] = {}
+        self._last: dict[str, Any] = {}
 
     async def async_apply(self, decision: Decision) -> None:
+        key = decision.actuator.value
+        fingerprint = (repr(decision.value), decision.module, decision.write.write)
+        if self._last.get(key) == fingerprint:
+            return
+        self._last[key] = fingerprint
         if decision.write.write:
-            key = decision.actuator.value
             self.would_write[key] = self.would_write.get(key, 0) + 1
 
 
@@ -210,7 +234,7 @@ class ControlLoop:
         state = self.hass.states.get(entity_id)
         if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
             return None
-        return _float(state.state)
+        return temperature_in_celsius(state.state, state.attributes.get(ATTR_UNIT_OF_MEASUREMENT))
 
     def snapshot(self) -> ControlSnapshot:
         return build_snapshot(

@@ -42,7 +42,12 @@ class QuietSetting:
     """Quiet mode level (0 off, 1-3, 4 scheduled), priority (0 sound, 1 capacity)
     and heating control (0 comfort, 1 efficiency).
 
-    In a proposal, None means: this part is left as it is.
+    In a proposal, None means: this part is left as it is. In the value the
+    heat pump has, None means: the heat pump does not report this part (its
+    topic is missing, e.g. on models without quiet mode priority). Such a
+    part cannot be compared and counts as matching: the control does not
+    write the group again and again because of it, and a part that turns
+    unknown is no change by hand.
     """
 
     level: int
@@ -54,7 +59,7 @@ class QuietSetting:
         if not isinstance(actual, QuietSetting):
             return False
         return all(
-            want is None or want == have
+            want is None or have is None or want == have
             for want, have in (
                 (self.level, actual.level),
                 (self.priority, actual.priority),

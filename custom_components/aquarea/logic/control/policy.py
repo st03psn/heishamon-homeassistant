@@ -6,8 +6,8 @@ The rules are defaults of the parameters, not facts about every heat pump:
 - observed: writing the shift while the compressor stands starts it, so a
   shift decrease waits until the compressor runs (shift_decrease_needs_compressor);
 - observed in a simulation: an increase must go out at once, so a shift
-  increase does not wait for the settle time;
-- at least min_write_interval between two writes of one actuator;
+  increase does not wait for the settle time (min_write_interval still applies);
+- at least min_write_interval between two writes of one actuator, also for an increase;
 - a new decision has to stay settle_minutes before it is written.
 """
 from __future__ import annotations

@@ -39,7 +39,7 @@
       },
       "control": {
         "title": "Regelung (Beta)",
-        "description": "Regelmodule entscheiden über Heizkurven-Verschiebung, Hauptschalter und Flüstermodus. Im Schattenmodus zeigen sie nur ihre Entscheidung, an die Wärmepumpe wird nichts geschrieben. Die Parameter sind Entitäten des Geräts HeishaMon control.",
+        "description": "Regelmodule entscheiden über Heizkurven-Verschiebung, Hauptschalter und Flüstermodus. Im Schattenmodus zeigen sie nur ihre Entscheidung, an die Wärmepumpe wird nichts geschrieben. Die Parameter sind Entitäten des Geräts HeishaMon control. Änderungen des ersten Schritts werden erst mit diesem Schritt gespeichert: Abbrechen verwirft sie.",
         "data": {
           "control_shadow": "Schattenmodus einschalten",
           "control_room_sensor": "Temperatur Referenzraum",

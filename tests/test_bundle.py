@@ -38,6 +38,7 @@ def test_build_request():
         ("x" * 33, {"A": "1"}, "invalid_id"),
         ('a"b', {"A": "1"}, "invalid_id"),
         ("a\\b", {"A": "1"}, "invalid_id"),
+        ("abc\n", {"A": "1"}, "invalid_id"),
         ("abc", {}, "no_commands"),
         ("abc", {f"C{i}": "1" for i in range(11)}, "too_many_commands"),
         ("abc", {"A": None}, "invalid_value"),
@@ -150,3 +151,53 @@ async def test_invalid_bundle_is_not_sent(hass, mqtt_mock):
         await client.async_send({})
     assert _sent(mqtt_mock) == []
     client.async_stop()
+
+
+async def test_two_sends_subscribe_once(hass, mqtt_mock, ids, monkeypatch):
+    calls = []
+    real = __import__("homeassistant.components.mqtt", fromlist=["async_subscribe"]).async_subscribe
+
+    async def counting(*args, **kwargs):
+        calls.append(args[1])
+        await asyncio.sleep(0)
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr("custom_components.aquarea.bundle_client.mqtt.async_subscribe", counting)
+    client = BundleClient(hass, PREFIX)
+    first = hass.async_create_task(client.async_send({"SetQuietMode": "1"}, timeout=0.05))
+    second = hass.async_create_task(client.async_send({"SetQuietMode": "2"}, timeout=0.05))
+    for task in (first, second):
+        with pytest.raises(BundleTimeoutError):
+            await task
+    assert calls == [f"{PREFIX}commands/result"]
+    client.async_stop()
+
+
+async def test_stop_ends_waiting_sends_with_a_bundle_error(hass, mqtt_mock, ids):
+    client = BundleClient(hass, PREFIX)
+    task = hass.async_create_task(client.async_send({"SetQuietMode": "1"}, timeout=5))
+    for _ in range(50):
+        if client._pending and _sent(mqtt_mock):
+            break
+        await asyncio.sleep(0)
+    client.async_stop()
+    with pytest.raises(BundleError, match="stopped"):
+        await task
+    assert not isinstance(task.exception(), asyncio.CancelledError)
+
+
+async def test_attach_to_entry_stops_on_unload(hass, mqtt_mock):
+    class Entry:
+        def __init__(self):
+            self.callbacks = []
+
+        def async_on_unload(self, func):
+            self.callbacks.append(func)
+
+    entry = Entry()
+    client = BundleClient(hass, PREFIX)
+    await client.async_start()
+    client.async_attach_to_entry(entry)
+    assert entry.callbacks == [client.async_stop]
+    entry.callbacks[0]()
+    assert client._unsubscribe is None

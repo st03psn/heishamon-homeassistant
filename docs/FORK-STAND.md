@@ -38,11 +38,12 @@ Regeln: größere Arbeit erst nach „los“ des Besitzers. Keine persönlichen 
 | #15 | **Quelle des Firmware-Updates** wählbar (`firmware_source`: `fork` (Standard), `original`, `custom` + `firmware_repository`). Entwicklungsstände (`Alpha-…`) bekommen nie automatisch ein Update. |
 | #16 | **Reparaturhinweise** aus dem Zugangsstatus der Firmware (`<prefix>access/login`, `https`, `http_mode`, `fingerprint`): API-Schlüssel nötig, HTTPS-Fingerabdruck nötig oder geändert. Der Fingerabdruck wird nur nach Klick des Besitzers übernommen, vorher prüft HA per TLS-Verbindung, dass das Board wirklich dieses Zertifikat ausliefert. |
 
-Optionen des Eintrags: `entity_management`, `hide_without_effect`, `settings_guard`, `api_key`, `use_https`, `cert_fingerprint`, `firmware_source`, `firmware_repository`.
+Optionen des Eintrags: `entity_management`, `hide_without_effect`, `settings_guard`, `api_key`, `use_https`, `cert_fingerprint`, `firmware_source`, `firmware_repository`; mit #17 dazu `failsafe_heartbeat` und `control_shadow`, `control_room_sensor`, `control_second_room_sensor`, `control_outdoor_sensor`, `control_quiet_mode`, `control_overheat_protection`, `control_run_extension` (Abschnitt 6).
 
 ## 4. Aufbau
 
-* `custom_components/aquarea/logic/`: reine Python-Logik **ohne HA-Importe**, jede mit eigenen Tests (`cycles.py`, `state.py`, `journal.py`, `dependencies.py` + `dependency_data.py`).
+* `custom_components/aquarea/logic/`: reine Python-Logik **ohne HA-Importe**, jede mit eigenen Tests (`cycles.py`, `state.py`, `journal.py`, `dependencies.py` + `dependency_data.py`; mit #17 `logic/control/`: Regelmodule, Schiedsrichter, Schreibregeln, Befehlsbündel).
+* `control.py` (Regelschleife im Schattenmodus), `control_entities.py` (Entitäten der Regelung, Failsafe und Firmware-Info), `firmware.py` (Herzschlag, `failsafe/state`, `info`), `bundle_client.py` (Befehlsbündel senden; noch nicht verdrahtet).
 * `hub.py`: ein Abbild der Wärmepumpe (letzte Nutzlast je Thema), Abo auf `<prefix>main/#` und `LWT`.
 * `access.py` und `repairs.py`: Zugangsstatus, Reparaturhinweise und Reparaturabläufe.
 * `auth.py`: Verbindung zum Board (`board_connection()`: Adresse, HTTPS, Fingerabdruck).
@@ -81,7 +82,7 @@ Erster PR (#17, Entwurf): Gerüst im **Schattenmodus, schreibt nichts** an die W
   * `window.py`: Minimum, Maximum, Mittel über ein Zeitfenster mit Abdeckung; ein nicht gefülltes Raumfenster heißt „keine Meinung“.
   * `modules.py`: `quiet_mode` (Band der gedämpften Außentemperatur = kleinerer Wert aus Mittel und Minimum, Hysterese, optional A/B-Zeitblöcke an der UTC-Epoche, Priorität und Heizregelung an die Stufe gekoppelt), `overheat_protection` (Hauptschalter aus bei warmem Raum, Mindestlaufzeit, höchste Verdichterfrequenz, Mindestpause; die Pause gilt erst, wenn der Schalter wirklich aus gesehen wird), `run_extension` (Schicht 1: Verschiebung + Versatz bei Abschaltgefahr, bis das Raumziel über ein Fenster erreicht ist; optional zweiter Raum), dazu `shift_base` (Grund-Verschiebung, Klasse Grundlast).
   * `arbiter.py`: Auswahl nach Klasse, Handeingriff (Änderung, die die Regelung nicht geschrieben hat) wird für eine einstellbare Zeit gehalten; der Modulwert ohne Handeingriff bleibt sichtbar.
-  * `policy.py`: Schreibregeln als Parameter: nicht offline, nicht bei Abtauung, nicht im Direktmodus; Absenkung der Verschiebung nur bei laufendem Verdichter (beobachtet), Anhebung sofort (Simulation), Mindestabstand und Wartezeit vor dem Schreiben.
+  * `policy.py`: Schreibregeln als Parameter: nicht offline, nicht bei Abtauung, nicht im Direktmodus; Absenkung der Verschiebung nur bei laufendem Verdichter (beobachtet), Anhebung ohne Wartezeit (Simulation; der Mindestabstand zwischen Schreibvorgängen gilt auch für sie), Mindestabstand und Wartezeit vor dem Schreiben.
   * `params.py`: alle Parameter mit allgemeinen Standardwerten (keine Werte einer bestimmten Anlage).
   * `bundle.py`: Befehlsbündel bauen und prüfen (Grenzen der Firmware), Ergebnis lesen.
 * HA-Seite: `control.py` (Eingänge, Takt: bei Änderung und jede Minute, `ShadowWriter`; `LiveWriter` ist die noch leere Naht für später), `control_entities.py`, `bundle_client.py` (senden, auf `commands/result` warten, Zuordnung über die id, Zeitüberschreitung; wird noch nicht aufgerufen), `firmware.py` (Herzschlag, `failsafe/state`, `info`).
@@ -96,7 +97,13 @@ Danach (Reihenfolge des Plans): Anlagenlernen (Beobachtungen mit Beleg: z. B. �
 ## 7. Nächste Schritte
 
 1. Prüfung und Merge von #17, dann einspielen (Abschnitt 5), Schattenmodus einschalten, Parameter auf die Werte der eigenen Automationen setzen und die Schattenentscheidungen mit dem vergleichen, was die Automationen tun.
-2. Offene Punkte vor dem Scharfschalten: Zustand der Module (Pause des Überheizschutzes, Fenster) über Neustarts und Neuladen behalten; Übergabe einer langen Überheizschutz-Pause an das automatische Einschalten; Ersatz-Referenzraum, wenn der Raumsensor ausfällt; Handeingriff von Änderungen trennen, die WP oder HeishaMon selbst machen.
+2. Offene Punkte vor dem Scharfschalten:
+   * Zustand der Module (Pause des Überheizschutzes, Fenster) geht bei Neustart und Neuladen verloren; behalten.
+   * Flüsterstufe 4 („Scheduled“): bei Ist = 4 nicht schreiben oder bewusst überschreiben, vor dem Scharfschalten entscheiden. Heute gilt 4 als anderer Wert („würde schreiben“).
+   * Sprachwechsel von Home Assistant greift bei den Begründungstexten erst nach Neuladen.
+   * Optionsablauf: Änderungen im ersten Schritt gehen verloren, wenn der Schritt „Regelung (Beta)“ abgebrochen wird (Hinweis steht in der Beschreibung des Schritts).
+   * `BundleClient` beim Verdrahten mit dem Eintrag stoppen (`async_attach_to_entry` bzw. `async_stop` an `entry.async_on_unload`).
+   * Übergabe einer langen Überheizschutz-Pause an das automatische Einschalten; Ersatz-Referenzraum, wenn der Raumsensor ausfällt; Handeingriff von Änderungen trennen, die WP oder HeishaMon selbst machen.
 3. Scharf schalten Modul für Modul (eigener PR): `LiveWriter` über `BundleClient`, Ergebnis mit den Rückmeldethemen prüfen.
 4. Das Anlagenwissen (Beobachtungen mit Beleg) in die Integration übernehmen (Anlagenlernen).
 5. Beim Original einreichen: [UPSTREAM-EINREICHEN.md in der Firmware, Abschnitt 5](https://github.com/st03psn/HeishaMon/blob/develop/docs/UPSTREAM-EINREICHEN.md).

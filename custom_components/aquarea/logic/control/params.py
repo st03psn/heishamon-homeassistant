@@ -33,7 +33,8 @@ class ControlParams:
     min_write_interval_minutes: float = 5.0
     # a new decision must stay this long before it is written; a shift
     # increase is exempt (observed in a simulation: a delayed increase came
-    # after the compressor had already stopped)
+    # after the compressor had already stopped); the minimum time between
+    # writes still applies to it
     settle_minutes: float = 5.0
     # observed: writing the shift while the compressor stands starts it; so a
     # shift decrease is only written while the compressor runs

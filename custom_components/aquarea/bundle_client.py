@@ -36,13 +36,23 @@ class BundleRefusedError(BundleError):
 
 
 class BundleClient:
-    """Publishes bundles and matches the results by id."""
+    """Publishes bundles and matches the results by id.
+
+    Whoever creates a client stops it with the config entry: call
+    async_attach_to_entry(entry), or hang async_stop on entry.async_on_unload.
+    """
 
     def __init__(self, hass: HomeAssistant, mqtt_prefix: str) -> None:
         self.hass = hass
         self.mqtt_prefix = mqtt_prefix
         self._pending: dict[str, asyncio.Future[BundleResult]] = {}
         self._unsubscribe: Optional[CALLBACK_TYPE] = None
+        # two sends at the same time subscribe once
+        self._subscribe_lock = asyncio.Lock()
+
+    def async_attach_to_entry(self, entry: Any) -> None:
+        """Stop the client when the config entry is unloaded."""
+        entry.async_on_unload(self.async_stop)
 
     @property
     def request_topic(self) -> str:
@@ -53,10 +63,11 @@ class BundleClient:
         return f"{self.mqtt_prefix}commands/result"
 
     async def async_start(self) -> None:
-        if self._unsubscribe is None:
-            self._unsubscribe = await mqtt.async_subscribe(
-                self.hass, self.result_topic, self._result_received, 1
-            )
+        async with self._subscribe_lock:
+            if self._unsubscribe is None:
+                self._unsubscribe = await mqtt.async_subscribe(
+                    self.hass, self.result_topic, self._result_received, 1
+                )
 
     @callback
     def async_stop(self) -> None:
@@ -65,7 +76,8 @@ class BundleClient:
             self._unsubscribe = None
         for future in self._pending.values():
             if not future.done():
-                future.cancel()
+                # the caller gets an error of the bundle, not a cancelled task
+                future.set_exception(BundleError("stopped"))
         self._pending.clear()
 
     async def async_send(

@@ -18,7 +18,7 @@ MAX_COMMANDS = 10
 MAX_BYTES = 768
 MAX_PAYLOAD = 255
 # 1 to 32 printable ASCII characters without " and \
-ID_PATTERN = re.compile(r'^[\x20-\x21\x23-\x5b\x5d-\x7e]{1,32}$')
+ID_PATTERN = re.compile(r'[\x20-\x21\x23-\x5b\x5d-\x7e]{1,32}')
 
 
 class BundleError(Exception):
@@ -49,7 +49,7 @@ class BundleResult:
 
 def build_request(bundle_id: str, commands: dict[str, Any]) -> str:
     """Return the JSON text of a bundle; raise BundleError when the firmware would refuse it."""
-    if not ID_PATTERN.match(bundle_id):
+    if not isinstance(bundle_id, str) or not ID_PATTERN.fullmatch(bundle_id):
         raise BundleError("invalid_id")
     if not commands:
         raise BundleError("no_commands")

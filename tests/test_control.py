@@ -89,8 +89,22 @@ def _command_publishes(mqtt_mock):
     ]
 
 
-def _room(hass, value, entity_id=ROOM):
-    hass.states.async_set(entity_id, str(value), {"device_class": "temperature", "unit_of_measurement": "°C"})
+def _room(hass, value, entity_id=ROOM, unit="°C"):
+    attributes = {"device_class": "temperature"}
+    if unit is not None:
+        attributes["unit_of_measurement"] = unit
+    hass.states.async_set(entity_id, str(value), attributes)
+
+
+def test_temperature_in_celsius():
+    from custom_components.aquarea.control import temperature_in_celsius
+
+    assert temperature_in_celsius("21.5", "°C") == 21.5
+    assert temperature_in_celsius("68", "°F") == pytest.approx(20.0)
+    assert temperature_in_celsius("294.15", "K") == pytest.approx(21.0)
+    assert temperature_in_celsius("21", None) is None
+    assert temperature_in_celsius("21", "%") is None
+    assert temperature_in_celsius("abc", "°C") is None
 
 
 # --- options flow ---
@@ -372,3 +386,36 @@ async def test_failsafe_state_and_info(hass, mqtt_mock):
         assert hass.states.get(failsafe).state == expected
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
+
+
+async def test_room_sensor_in_fahrenheit_and_without_unit(hass, mqtt_mock, freezer):
+    _room(hass, 68.0, unit="°F")
+    entry = await _setup(hass, CONTROL)
+    loop = hass.data[DOMAIN][entry.entry_id]["control"]
+    assert loop.snapshot().room == pytest.approx(20.0)
+    _room(hass, 20.0, unit=None)
+    await hass.async_block_till_done()
+    assert loop.snapshot().room is None
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_would_write_counts_each_decision_once(hass, mqtt_mock, freezer):
+    _room(hass, 20.0)
+    entry = await _setup(hass, CONTROL)
+    await _heat_pump(hass)
+    await _minutes(hass, freezer, 2)
+    loop = hass.data[DOMAIN][entry.entry_id]["control"]
+    counts = dict(loop.writer.would_write)
+    assert counts.get("shift") == 1
+    await _minutes(hass, freezer, 5)
+    assert loop.writer.would_write.get("shift") == 1
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+def test_changing_attributes_are_not_recorded():
+    from custom_components.aquarea.control_entities import ControlStatusSensor, ShadowDecisionSensor
+
+    assert {"recent_decisions", "would_write"} <= ControlStatusSensor._unrecorded_attributes
+    assert "proposals" in ShadowDecisionSensor._unrecorded_attributes

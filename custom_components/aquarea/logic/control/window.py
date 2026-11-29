@@ -20,12 +20,12 @@ class SampleWindow:
 
     def add(self, now: float, value: Optional[float]) -> None:
         """Take in the value at time `now`; a repeated value adds nothing."""
+        if self._samples and now < self._samples[-1][0]:
+            # the clock went back: the samples are in the future, start again
+            self._samples.clear()
         if self._samples and self._samples[-1][1] == value:
             self._prune(now)
             return
-        if self._samples and now < self._samples[-1][0]:
-            # the clock went back: start again
-            self._samples.clear()
         self._samples.append((now, value))
         self._prune(now)
 

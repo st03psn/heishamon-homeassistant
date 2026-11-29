@@ -109,7 +109,7 @@ class ControlStatusSensor(_ControlEntity, SensorEntity):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = ["shadow"]
-    _unrecorded_attributes = frozenset({"recent_decisions"})
+    _unrecorded_attributes = frozenset({"recent_decisions", "would_write"})
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self._setup(hass, entry, "sensor", "control_status", DeviceType.CONTROL)

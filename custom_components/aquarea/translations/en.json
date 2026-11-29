@@ -39,7 +39,7 @@
       },
       "control": {
         "title": "Control (beta)",
-        "description": "Control modules decide the heating curve shift, the main switch and the quiet mode. In shadow mode they only show their decisions: nothing is written to the heat pump. The parameters are entities of the device HeishaMon control.",
+        "description": "Control modules decide the heating curve shift, the main switch and the quiet mode. In shadow mode they only show their decisions: nothing is written to the heat pump. The parameters are entities of the device HeishaMon control. Changes of the first step are only saved together with this step: cancelling here drops them.",
         "data": {
           "control_shadow": "Enable shadow mode",
           "control_room_sensor": "Reference room temperature",
