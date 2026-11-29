@@ -10,7 +10,6 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_ON, EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.restore_state import RestoreEntity
-from homeassistant.util import dt as dt_util
 from homeassistant.util import slugify
 
 from . import build_device_info
@@ -61,6 +60,8 @@ class ShadowDecisionSensor(_ControlEntity, SensorEntity):
     """The decision of one arbiter: chosen value, winning module, reason, all proposals."""
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    # long and changing with every measured value: not for the recorder
+    _unrecorded_attributes = frozenset({"proposals"})
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, actuator: Actuator) -> None:
         self._setup(hass, entry, "sensor", DECISION_KEYS[actuator], DeviceType.CONTROL)
@@ -108,6 +109,7 @@ class ControlStatusSensor(_ControlEntity, SensorEntity):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = ["shadow"]
+    _unrecorded_attributes = frozenset({"recent_decisions"})
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self._setup(hass, entry, "sensor", "control_status", DeviceType.CONTROL)
@@ -117,14 +119,12 @@ class ControlStatusSensor(_ControlEntity, SensorEntity):
 
     def _update(self) -> None:
         loop = self._loop
-        last = loop.last_evaluation
         self._attr_extra_state_attributes = {
             "modules": sorted(loop.modules),
             "actuators": [a.value for a in loop.actuators],
             "room_sensor": loop.room_sensor,
             "second_room_sensor": loop.second_room_sensor,
             "outdoor_sensor": loop.outdoor_sensor,
-            "last_evaluation": None if last is None else dt_util.utc_from_timestamp(last).isoformat(),
             "would_write": dict(getattr(loop.writer, "would_write", {})),
             "recent_decisions": loop.recent_log(),
         }

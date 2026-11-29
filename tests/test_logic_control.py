@@ -405,11 +405,34 @@ def test_run_extension_does_not_start_with_idle_compressor_or_warm_room():
     assert p.reason.key == "reason_run_ext_negative_shift"
 
 
+def test_run_extension_never_applied_with_compressor_stopping():
+    """Shadow mode: the shift stays at the base; when the compressor stops, no idle write is asked for."""
+    rig = ext_rig()
+    assert rig.run(0, 60, room=20.5, **NEAR).value == 1.0
+    s = snap(120, room=20.5, compressor_freq=0.0, run_seconds=None, stopped_seconds=60, **NEAR)
+    p = rig.at(s)
+    assert p.value is None and p.reason.key == "reason_compressor_idle"
+    # with only the base shift left, no write happens on the idle compressor
+    v = check_write(Actuator.SHIFT, 0.0, s, WriteState(decided=0.0, decided_since=-3600), ControlParams())
+    assert v.write is False and v.reason.key == "write_same_value"
+    # once the shift was set, it is kept while the compressor stands (no write needed)
+    rig = ext_rig()
+    rig.run(0, 60, room=20.5, **NEAR)
+    p = rig.at(snap(120, room=20.5, shift=1.0, compressor_freq=0.0, run_seconds=None, **NEAR))
+    assert p.value == 1.0
+    # and an extension that is still active proposes again when the compressor runs
+    rig = ext_rig()
+    rig.run(0, 60, room=20.5, **NEAR)
+    rig.at(snap(120, room=20.5, compressor_freq=0.0, **NEAR))
+    assert rig.at(snap(180, room=20.5, **NEAR)).value == 1.0
+
+
 def test_run_extension_second_room():
     rig = ext_rig(has_second_room=True)
     # reference room at target, second room too cold: extension starts
     p = rig.run(0, 5 * MIN, room=21.2, second_room=19.5, **NEAR)
     assert p.value == 1.0
+    assert p.reason.key == "reason_run_ext_second_room"
     # reference room warm over the window, second room still cold: holds
     p = rig.run(6 * MIN, 40 * MIN, room=21.2, second_room=19.5)
     assert p.value == 1.0

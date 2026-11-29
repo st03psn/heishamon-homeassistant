@@ -1561,6 +1561,9 @@
     },
     "write_shift_decrease_idle": {
       "message": "A lower shift waits for the compressor to run"
+    },
+    "reason_run_ext_second_room": {
+      "message": "Shutdown near, second room {second} °C below {minimum} °C: shift {shift} K"
     }
   }
 }

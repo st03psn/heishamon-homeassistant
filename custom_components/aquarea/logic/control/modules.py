@@ -423,15 +423,22 @@ class RunExtensionModule:
             return [self._none("reason_run_ext_too_warm", {"room": _round(room), "threshold": params.overheat_off_above})]
         value = float(round(params.base_shift + params.run_ext_offset))
         value = max(-5.0, min(5.0, value))
-        return [
-            Proposal(
-                Actuator.SHIFT,
-                self.key,
-                Priority.COMFORT,
-                value,
-                Reason("reason_run_ext_active", {**placeholders, "shift": value}),
+        if not snapshot.compressor_running and snapshot.shift < value - 0.01:
+            # the compressor stopped before the higher shift was set: writing it
+            # now would start the compressor, which is not this module's job
+            return [self._none("reason_compressor_idle")]
+        if room < target - params.run_ext_start_hysteresis or not second_ok:
+            reason = Reason("reason_run_ext_active", {**placeholders, "shift": value})
+        else:
+            reason = Reason(
+                "reason_run_ext_second_room",
+                {
+                    "second": _round(snapshot.second_room),
+                    "minimum": params.run_ext_second_room_min,
+                    "shift": value,
+                },
             )
-        ]
+        return [Proposal(Actuator.SHIFT, self.key, Priority.COMFORT, value, reason)]
 
     def _update_reached(self, inputs: Inputs, target: float, second_ok: bool) -> None:
         params = inputs.params

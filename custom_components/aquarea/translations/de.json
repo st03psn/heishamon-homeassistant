@@ -1561,6 +1561,9 @@
     },
     "write_shift_decrease_idle": {
       "message": "Niedrigere Verschiebung wartet, bis der Verdichter läuft"
+    },
+    "reason_run_ext_second_room": {
+      "message": "Abschaltgefahr, zweiter Raum {second} °C unter {minimum} °C: Verschiebung {shift} K"
     }
   }
 }
