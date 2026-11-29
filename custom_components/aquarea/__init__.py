@@ -23,7 +23,7 @@ from .features import FeatureTracker, ManagedEntity, managed_entities
 from .child_visibility import ChildVisibility, topic_ids_of_commands
 from .setting_labels import SettingLabels
 from .hub import HeatPumpHub, storage_key
-from .control import ControlLoop, control_enabled
+from .control import STATE_STORE_VERSION, ControlLoop, control_enabled, control_storage_key
 from .firmware import FirmwareMonitor
 from .logic.control.params import ControlParams
 from .model_catalog import ModelCatalog
@@ -159,6 +159,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(firmware.async_stop)
     if control is not None:
         await control.async_start()
+        entry.async_on_unload(control.async_flush)
         entry.async_on_unload(control.async_stop)
     visibility = ChildVisibility(hass, entry, hub, topic_ids_of_commands(descriptions, mqtt_topic))
     visibility.start()
@@ -178,6 +179,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     async_delete_issues(hass, entry.entry_id)
     await FeatureTracker(hass, entry, []).async_remove_storage()
     await Store(hass, 1, storage_key(entry.entry_id)).async_remove()
+    await Store(hass, STATE_STORE_VERSION, control_storage_key(entry.entry_id)).async_remove()
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

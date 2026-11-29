@@ -18,6 +18,7 @@ from .modules import (
     ShiftBaseModule,
 )
 from .params import ControlParams
+from .persist import STATE_VERSION
 from .window import SampleWindow
 
 # room windows keep this much history, outdoor windows this much
@@ -90,6 +91,32 @@ class ControlEngine:
         """Actuators that at least one enabled module works on."""
         used = {a for module in self.modules for a in module.actuators}
         return [a for a in Actuator if a in used]
+
+    def export_state(self, now: float) -> dict[str, Any]:
+        """What survives a restart, as plain data (see persist.py)."""
+        return {
+            "version": STATE_VERSION,
+            "saved_at": now,
+            "modules": {module.key: module.export_state() for module in self.modules},
+            "arbiters": {a.value: arbiter.export_state() for a, arbiter in self.arbiters.items()},
+        }
+
+    def restore_state(self, data: Any, now: float) -> None:
+        """Take saved state back. Unknown, wrong or half-valid data is ignored."""
+        if not isinstance(data, dict) or data.get("version") != STATE_VERSION:
+            return
+        modules = data.get("modules")
+        if isinstance(modules, dict):
+            for module in self.modules:
+                saved = modules.get(module.key)
+                if isinstance(saved, dict):
+                    module.restore_state(saved, now)
+        arbiters = data.get("arbiters")
+        if isinstance(arbiters, dict):
+            for actuator, arbiter in self.arbiters.items():
+                saved = arbiters.get(actuator.value)
+                if isinstance(saved, dict):
+                    arbiter.restore_state(saved, now, self.params)
 
     def evaluate(self, snapshot: ControlSnapshot) -> dict[Actuator, Decision]:
         """Run all modules and arbiters; nothing is written."""

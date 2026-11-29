@@ -12,6 +12,7 @@ from typing import Optional, Protocol
 
 from .model import Actuator, ControlSnapshot, Priority, Proposal, QuietSetting, Reason
 from .params import ControlParams
+from .persist import flag, moment_not_after, number
 from .window import SampleWindow
 
 MINUTE = 60.0
@@ -55,6 +56,14 @@ class ControlModule(Protocol):
         """Return one proposal per actuator in `actuators` (value None: no opinion)."""
         ...
 
+    def export_state(self) -> dict:
+        """What the module keeps over a restart, as plain data (may be empty)."""
+        ...
+
+    def restore_state(self, data: dict, now: float) -> None:
+        """Take `export_state` back; ignore what is wrong."""
+        ...
+
 
 def _round(value: Optional[float], digits: int = 1) -> Optional[float]:
     return None if value is None else round(value, digits)
@@ -65,6 +74,12 @@ class ShiftBaseModule:
 
     key = "shift_base"
     actuators = (Actuator.SHIFT,)
+
+    def export_state(self) -> dict:
+        return {}
+
+    def restore_state(self, data: dict, now: float) -> None:
+        """Nothing to keep."""
 
     def evaluate(self, inputs: Inputs) -> list[Proposal]:
         snapshot = inputs.snapshot
@@ -114,6 +129,15 @@ class QuietModeModule:
     def __init__(self) -> None:
         # the band (0 off, 1 low, 2 high) of the last call; only this module's own reasoning
         self.band: int = 0
+
+    def export_state(self) -> dict:
+        return {"band": self.band}
+
+    def restore_state(self, data: dict, now: float) -> None:
+        """Keep the band, so a restart does not flip the level inside the hysteresis."""
+        band = number(data.get("band"))
+        if band in (0.0, 1.0, 2.0):
+            self.band = int(band)
 
     def evaluate(self, inputs: Inputs) -> list[Proposal]:
         snapshot = inputs.snapshot
@@ -175,6 +199,14 @@ class QuietModeModule:
         return Proposal(Actuator.QUIET, self.key, Priority.EFFICIENCY, None, Reason(key))
 
 
+# the reasons a pause is released for (what `releasing` may hold)
+RELEASE_REASONS = (
+    "reason_overheat_on_no_room",
+    "reason_overheat_on",
+    "reason_overheat_on_outdoor_cold",
+)
+
+
 class OverheatProtectionModule:
     """Switch the heat pump off while the reference room is too warm.
 
@@ -199,6 +231,28 @@ class OverheatProtectionModule:
         # reason key of the release while it waits for the switch to be seen on
         self.releasing: Optional[str] = None
         self.wanted_off_at: Optional[float] = None
+
+    def export_state(self) -> dict:
+        return {
+            "paused": self.paused,
+            "releasing": self.releasing,
+            "wanted_off_at": self.wanted_off_at,
+        }
+
+    def restore_state(self, data: dict, now: float) -> None:
+        """Take the pause back, however old it is.
+
+        A pause lost while the switch is off would leave the heat pump off with
+        nobody to switch it on. The release is state-based (room cold, sensor
+        gone, cold outside, switched on by someone), so an old pause ends by
+        itself. The room window has to fill again first.
+        """
+        if flag(data.get("paused")):
+            self.paused = True
+            releasing = data.get("releasing")
+            self.releasing = releasing if releasing in RELEASE_REASONS else None
+        # a moment in the future means the clock went back
+        self.wanted_off_at = moment_not_after(data.get("wanted_off_at"), now)
 
     def evaluate(self, inputs: Inputs) -> list[Proposal]:
         snapshot = inputs.snapshot
@@ -358,6 +412,18 @@ class RunExtensionModule:
         self.reached = False
         self.near_since: Optional[float] = None
         self.not_heating_since: Optional[float] = None
+
+    def export_state(self) -> dict:
+        return {}
+
+    def restore_state(self, data: dict, now: float) -> None:
+        """Not kept on purpose.
+
+        The extension is a short measure: after a restart it starts from the
+        next sign of a shutdown, and shift_base proposes the base shift
+        meanwhile (the safe side while the room is warm). Kept, it would hold a
+        raised shift until the empty room window had filled again.
+        """
 
     def _target(self, params: ControlParams) -> float:
         return min(params.run_ext_target, params.overheat_off_above)

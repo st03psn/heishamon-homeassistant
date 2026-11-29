@@ -12,6 +12,7 @@ from typing import Any, Optional
 
 from .model import Actuator, ControlSnapshot, Priority, Proposal, Reason, Value, same_value
 from .params import ControlParams
+from .persist import moment_not_after, number
 from .policy import WriteState, WriteVerdict, check_write
 
 MINUTE = 60.0
@@ -61,6 +62,25 @@ class Arbiter:
     # a value the control wrote and until when its readback is expected
     expected: Any = None
     expected_until: Optional[float] = None
+
+    def export_state(self) -> dict:
+        return {
+            "override_until": self.override_until,
+            "last_write_at": self.write_state.last_write_at,
+        }
+
+    def restore_state(self, data: dict, now: float, params: ControlParams) -> None:
+        """Keep a change by hand and the time of the last write over a restart.
+
+        The hold is never longer than the hold time from now, so a clock that
+        went back cannot stretch it. The decided value and the expected
+        readback are not kept: the settle time and the readback check simply
+        start again.
+        """
+        until = number(data.get("override_until"))
+        if until is not None and until > now:
+            self.override_until = min(until, now + params.manual_hold_minutes * MINUTE)
+        self.write_state.last_write_at = moment_not_after(data.get("last_write_at"), now)
 
     def observe(self, snapshot: ControlSnapshot, params: ControlParams) -> None:
         """Notice a change of the actuator that the control did not write."""

@@ -708,3 +708,143 @@ def test_shift_base_in_direct_mode():
     rig = Rig(ShiftBaseModule())
     assert rig.at(snap(heating_curve=False)).value is None
     assert rig.at(snap()).value == 0.0
+
+
+# --- state over a restart ---
+
+
+def _paused_overheat_rig(**params):
+    rig = overheat_rig(**params)
+    rig.run(0, 15 * MIN, room=23.5)
+    rig.at(snap(16 * MIN, room=23.4, heatpump_on=False, compressor_freq=0.0, run_seconds=None, stopped_seconds=0))
+    assert rig.module.paused
+    return rig
+
+
+OFF = dict(heatpump_on=False, compressor_freq=0.0, run_seconds=None)
+
+
+def test_a_lost_overheat_pause_would_leave_the_heat_pump_off():
+    # why the pause is kept: a fresh module sees the switch off and has no opinion, for ever
+    fresh = overheat_rig()
+    p = fresh.run(10 * HOUR, 10 * HOUR + 40 * MIN, room=20.0, stopped_seconds=3600, **OFF)
+    assert p.value is None
+
+
+def test_an_old_overheat_pause_is_restored_and_ends_by_itself():
+    state = _paused_overheat_rig().module.export_state()
+    module = OverheatProtectionModule()
+    module.restore_state(state, 10 * HOUR)
+    assert module.paused
+    rig = Rig(module)
+    start = 10 * HOUR
+    # the room window is empty after a restart: it holds a little longer, even in a cold room
+    p = rig.at(snap(start, room=20.0, stopped_seconds=3600, **OFF))
+    assert p.value is False and p.reason.key == "reason_overheat_pause"
+    # once the window has filled with a cold room, the pause is released
+    p = rig.run(start + MIN, start + 20 * MIN, room=20.0, stopped_seconds=3600, **OFF)
+    assert p.value is True and p.reason.key == "reason_overheat_on"
+
+
+def test_a_restored_overheat_pause_ends_when_the_switch_was_turned_on_meanwhile():
+    state = _paused_overheat_rig().module.export_state()
+    module = OverheatProtectionModule()
+    module.restore_state(state, 10 * HOUR)
+    p = Rig(module).at(snap(10 * HOUR, room=22.0, heatpump_on=True, run_seconds=60))
+    assert p.value is None and not module.paused
+
+
+def test_a_restored_release_keeps_proposing_on_until_the_switch_is_seen_on():
+    rig = _paused_overheat_rig()
+    rig.run(17 * MIN, 40 * MIN, room=20.0, stopped_seconds=3600, **OFF)
+    assert rig.module.releasing
+    module = OverheatProtectionModule()
+    module.restore_state(rig.module.export_state(), 3 * HOUR)
+    assert Rig(module).at(snap(3 * HOUR, room=20.0, stopped_seconds=3600, **OFF)).value is True
+
+
+def test_state_with_wrong_types_and_future_times_is_ignored():
+    module = OverheatProtectionModule()
+    module.restore_state({"paused": "yes", "releasing": 5, "wanted_off_at": "now"}, 1000.0)
+    assert module.paused is False and module.releasing is None and module.wanted_off_at is None
+    module.restore_state({"paused": True, "releasing": "reason_nonsense", "wanted_off_at": 5000.0}, 1000.0)
+    # a pause with an unknown release reason is a pause that was not releasing; a time in the future is dropped
+    assert module.paused is True and module.releasing is None and module.wanted_off_at is None
+    module.restore_state({"wanted_off_at": float("nan")}, 1000.0)
+    assert module.wanted_off_at is None
+    module.restore_state({"wanted_off_at": 900.0}, 1000.0)
+    assert module.wanted_off_at == 900.0
+    quiet = QuietModeModule()
+    for bad in (3, -1, "1", None, True, 1.5, float("inf")):
+        quiet.restore_state({"band": bad}, 0.0)
+        assert quiet.band == 0
+    quiet.restore_state({"band": 2}, 0.0)
+    assert quiet.band == 2
+
+
+def test_quiet_band_is_kept_so_a_restart_does_not_flip_inside_the_hysteresis():
+    params = ControlParams()
+    inside = params.quiet_band_low - params.quiet_hysteresis / 2
+    first = quiet_rig()
+    assert first.at(snap(0, outdoor=params.quiet_band_low + 1)).value.level > 0
+    state = first.module.export_state()
+    again = quiet_rig()
+    again.module.restore_state(state, 0.0)
+    assert again.at(snap(0, outdoor=inside)).value.level > 0
+    # a module without the saved state falls to off at the same temperature
+    assert quiet_rig().at(snap(0, outdoor=inside)).value.level == 0
+
+
+def test_arbiter_keeps_a_hold_by_hand_capped_and_the_last_write_time():
+    params = ControlParams()
+    hold = params.manual_hold_minutes * MIN
+    arbiter = Arbiter(Actuator.SHIFT)
+    arbiter.restore_state({"override_until": 3000.0, "last_write_at": 900.0}, 1000.0, params)
+    assert arbiter.override_until == 3000.0 and arbiter.write_state.last_write_at == 900.0
+    # a hold that runs far into the future (the clock went back) is cut to one hold time
+    arbiter.override_until = None
+    arbiter.restore_state({"override_until": 1000.0 + 100 * hold, "last_write_at": 2000.0}, 1000.0, params)
+    assert arbiter.override_until == 1000.0 + hold
+    assert arbiter.write_state.last_write_at is None
+    # a hold that is over is gone
+    arbiter.override_until = None
+    arbiter.restore_state({"override_until": 999.0}, 1000.0, params)
+    assert arbiter.override_until is None
+
+
+def test_a_restored_hold_by_hand_keeps_the_value_the_heat_pump_has():
+    arbiter = Arbiter(Actuator.SHIFT)
+    arbiter.restore_state({"override_until": 10 * HOUR}, 9 * HOUR, ControlParams())
+    proposals = [prop("shift_base", Priority.BASE, 0.0)]
+    d = arbiter.decide(snap(9 * HOUR, shift=2.0), proposals, ControlParams())
+    assert d.module == MANUAL_MODULE and d.value == 2.0
+
+
+def test_engine_state_round_trip_through_json():
+    import json
+
+    engine = ControlEngine(ControlParams(), {"overheat_protection", "quiet_mode", "run_extension"})
+    engine.modules[0].restore_state({"paused": True, "releasing": "reason_overheat_on"}, 0.0)
+    engine.arbiters[Actuator.SHIFT].override_until = 3000.0
+    saved = json.loads(json.dumps(engine.export_state(1000.0)))
+    assert saved["version"] == 1 and saved["saved_at"] == 1000.0
+    other = ControlEngine(ControlParams(), {"overheat_protection", "quiet_mode", "run_extension"})
+    other.restore_state(saved, 1000.0)
+    overheat = next(m for m in other.modules if m.key == "overheat_protection")
+    assert overheat.paused and overheat.releasing == "reason_overheat_on"
+    assert other.arbiters[Actuator.SHIFT].override_until == 3000.0
+
+
+def test_engine_ignores_unknown_version_garbage_and_disabled_modules():
+    engine = ControlEngine(ControlParams(), {"quiet_mode"})
+    good = ControlEngine(ControlParams(), {"overheat_protection", "quiet_mode"})
+    good.modules[0].paused = True
+    state = good.export_state(1000.0)
+    # the module that is not enabled here has nothing to receive its state
+    engine.restore_state(state, 1000.0)
+    for bad in (None, [], "x", 5, {}, {"version": 99, **state}, {"version": 1, "modules": [], "arbiters": 3},
+                {"version": 1, "modules": {"quiet_mode": "x"}, "arbiters": {"shift": []}}):
+        engine.restore_state(bad, 1000.0)
+    assert engine.modules[0].band == 0
+    # a state of the run extension is not kept: nothing to restore, nothing to break
+    assert RunExtensionModule().export_state() == {}
