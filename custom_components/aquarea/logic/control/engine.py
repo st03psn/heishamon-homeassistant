@@ -1,6 +1,7 @@
 """Runs the enabled modules and the arbiters on each snapshot."""
 from __future__ import annotations
 
+import logging
 from collections import deque
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -19,6 +20,8 @@ from .modules import (
 )
 from .params import ControlParams
 from .persist import STATE_VERSION
+
+_LOGGER = logging.getLogger(__name__)
 from .window import SampleWindow
 
 # room windows keep this much history, outdoor windows this much
@@ -110,13 +113,21 @@ class ControlEngine:
             for module in self.modules:
                 saved = modules.get(module.key)
                 if isinstance(saved, dict):
-                    module.restore_state(saved, now)
+                    self._restore_one(module.key, module.restore_state, saved, now)
         arbiters = data.get("arbiters")
         if isinstance(arbiters, dict):
             for actuator, arbiter in self.arbiters.items():
                 saved = arbiters.get(actuator.value)
                 if isinstance(saved, dict):
-                    arbiter.restore_state(saved, now, self.params)
+                    self._restore_one(actuator.value, arbiter.restore_state, saved, now, self.params)
+
+    @staticmethod
+    def _restore_one(name: str, restore: Any, saved: dict, *args: Any) -> None:
+        """One part at a time: a bad part must not stop the parts behind it."""
+        try:
+            restore(saved, *args)
+        except Exception:  # noqa: BLE001 - saved data is not trusted
+            _LOGGER.debug("Control state of %s not restored", name, exc_info=True)
 
     def evaluate(self, snapshot: ControlSnapshot) -> dict[Actuator, Decision]:
         """Run all modules and arbiters; nothing is written."""

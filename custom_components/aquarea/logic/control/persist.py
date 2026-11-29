@@ -15,7 +15,11 @@ def number(value: Any) -> Optional[float]:
     """A finite number, else None (a bool is no number here)."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    value = float(value)
+    try:
+        value = float(value)
+    except (OverflowError, ValueError):
+        # an integer too large for a float (JSON has no limit)
+        return None
     return value if math.isfinite(value) else None
 
 

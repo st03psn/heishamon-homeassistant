@@ -381,6 +381,12 @@ async def test_unreadable_control_state_starts_fresh(hass, mqtt_mock, hass_stora
     control = hass.data[DOMAIN][entry.entry_id]["control"]
     assert control.engine.arbiters[Actuator.SHIFT].override_until is None
     assert control.decisions
+    # nothing of it was taken over: the state is that of a fresh engine
+    from custom_components.aquarea.logic.control.engine import ControlEngine
+
+    fresh = ControlEngine(control.params, control.modules, control.second_room_sensor is not None)
+    assert control.engine.export_state(0.0)["modules"] == fresh.export_state(0.0)["modules"]
+    assert control.engine.export_state(0.0)["arbiters"] == fresh.export_state(0.0)["arbiters"]
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
 

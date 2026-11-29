@@ -224,6 +224,8 @@ class ControlLoop:
         self._texts = await async_get_translations(
             self.hass, self.hass.config.language, "exceptions", [DOMAIN]
         )
+        # before anything can trigger an evaluation
+        await self._async_restore()
         self._unsubscribe.append(self.hub.async_add_listener(self._hub_changed))
         sensors = [s for s in (self.room_sensor, self.second_room_sensor, self.outdoor_sensor) if s]
         if sensors:
@@ -231,7 +233,6 @@ class ControlLoop:
                 async_track_state_change_event(self.hass, sensors, self._sensor_changed)
             )
         self._unsubscribe.append(async_track_time_interval(self.hass, self._tick, INTERVAL))
-        await self._async_restore()
         self.async_evaluate()
 
     @callback
@@ -272,10 +273,14 @@ class ControlLoop:
         return self.engine.export_state(dt_util.utcnow().timestamp())
 
     async def async_flush(self) -> None:
-        """Write a state that is still waiting for its delay (unload, reload)."""
-        if self._unsaved:
-            self._unsaved = False
-            await self._store.async_save(self.engine.export_state(dt_util.utcnow().timestamp()))
+        """Write the state now (unload, reload).
+
+        Always, not only when a delayed write is pending: that write may have
+        started and not yet reached the file, and the next load must not read
+        the older file.
+        """
+        self._unsaved = False
+        await self._store.async_save(self.engine.export_state(dt_util.utcnow().timestamp()))
 
     def async_add_listener(self, listener: Callable[[], None]) -> CALLBACK_TYPE:
         self._listeners.append(listener)

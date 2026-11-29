@@ -848,3 +848,48 @@ def test_engine_ignores_unknown_version_garbage_and_disabled_modules():
     assert engine.modules[0].band == 0
     # a state of the run extension is not kept: nothing to restore, nothing to break
     assert RunExtensionModule().export_state() == {}
+
+
+def test_huge_integers_in_saved_state_do_not_stop_the_restore():
+    import json
+
+    engine = ControlEngine(ControlParams(), {"overheat_protection", "quiet_mode"})
+    huge = json.loads("1" + "0" * 400)
+    assert isinstance(huge, int)
+    state = {
+        "version": 1,
+        "saved_at": 1000.0,
+        "modules": {
+            "quiet_mode": {"band": huge},
+            "overheat_protection": {"paused": True, "releasing": "reason_overheat_on", "wanted_off_at": huge},
+        },
+        "arbiters": {
+            "shift": {"override_until": huge, "last_write_at": huge},
+            "main_switch": {"override_until": 3000.0, "last_write_at": 900.0},
+        },
+    }
+    engine.restore_state(state, 1000.0)
+    quiet = next(m for m in engine.modules if m.key == "quiet_mode")
+    overheat = next(m for m in engine.modules if m.key == "overheat_protection")
+    assert quiet.band == 0
+    # the valid parts after the bad ones are still taken over
+    assert overheat.paused and overheat.releasing == "reason_overheat_on" and overheat.wanted_off_at is None
+    assert engine.arbiters[Actuator.SHIFT].override_until is None
+    assert engine.arbiters[Actuator.MAIN_SWITCH].override_until == 3000.0
+
+
+def test_a_part_that_raises_does_not_stop_the_parts_behind_it():
+    engine = ControlEngine(ControlParams(), {"overheat_protection", "quiet_mode"})
+
+    def boom(data, now):
+        raise RuntimeError("bad")
+
+    engine.modules[0].restore_state = boom
+    state = engine.export_state(1000.0)
+    state["modules"]["overheat_protection"] = {"paused": True}
+    state["modules"]["quiet_mode"] = {"band": 2}
+    state["arbiters"]["shift"] = {"last_write_at": 900.0}
+    engine.restore_state(state, 1000.0)
+    quiet = next(m for m in engine.modules if m.key == "quiet_mode")
+    assert quiet.band == 2
+    assert engine.arbiters[Actuator.SHIFT].write_state.last_write_at == 900.0
