@@ -93,6 +93,24 @@ A command accounts for one change. Not recorded are states the heat pump sets ba
 
 The sensor `Last setting change` shows the newest change and lists the last 20 in its attributes; the event `aquarea_setting_changed` is fired for automations. The last 200 changes are kept across restarts and are part of the diagnostics download. Values are the raw values HeishaMon publishes. A change made while Home Assistant was not running is recorded when it is seen, with that time.
 
+### Control (beta, shadow mode)
+
+Control modules decide three actuators of the heat pump: the zone 1 heating curve shift, the main switch, and the quiet mode (level, priority and heating control as one group). One arbiter per actuator picks among the proposals of the modules in a fixed order: manual change > safety > protection > comfort > efficiency > base. A change of an actuator that the control did not make counts as manual and is held for a set time.
+
+In this version the control only runs in **shadow mode: nothing is written to the heat pump**. The decisions are shown so they can be compared with what the heat pump does now. Switch it on in the options (*Set up control (beta) next*), choose a reference room temperature sensor, optionally a second room and an outdoor sensor (default: the outdoor temperature of the heat pump), and the modules:
+
+- **Quiet mode by outdoor temperature**: level by a band of the damped outdoor temperature (the lower of its mean and its minimum over two windows) with hysteresis; priority capacity and heating control efficiency with a level above 0. Optional A/B time blocks that alternate level 0 and the low level, for measurements.
+- **Overheat protection**: main switch off while the lowest reference room temperature over a window is above a threshold and the compressor runs at minimum speed after a minimum run time; back on when the room is cold again and the compressor has stood a minimum pause.
+- **Run extension**: shift plus an offset while the flow stays above its target (the compressor is about to stop) and the room is below its target, until the target is reached over a window. Optional second room with its own minimum.
+
+The parameters are number and switch entities of the device *HeishaMon control*; the defaults are generic starting points. The sensors *Shadow decision shift / main switch / quiet mode* show the chosen value, the winning module, the reason, whether it would be written now (the write rules: not while offline or defrosting, a lower shift only while the compressor runs, a higher shift at once, a minimum time between writes) and all proposals. *Control status* lists the latest decisions; the diagnostics download holds their log.
+
+A module without the inputs it needs (sensor unavailable, window not filled yet) has no opinion.
+
+### Failsafe heartbeat and firmware info
+
+With firmware of this fork, the option *Send failsafe heartbeat* (off by default) publishes `<prefix>failsafe/heartbeat` every minute (not retained). If the failsafe is switched on in HeishaMon, it applies its own list of safe commands once when the heartbeat stops. The diagnostic sensors *Failsafe* (`<prefix>failsafe/state`) and *Firmware info* (`<prefix>info`: version, board, model code, capabilities) show what the board reports. Older firmware publishes none of this: the sensors stay unknown.
+
 ### Faults
 
 The binary sensor `Fault` is on while the heat pump reports a fault code (TOP44); its attributes hold the code and its meaning. A Repairs issue (Settings > System > Repairs) is shown at the same time and disappears when the fault is gone. Code meanings come from the error code tables of the H, J, K, L and M series service manuals. A fault can be reset with the button `Reset fault code` (SetReset) once its cause is removed.
