@@ -212,6 +212,17 @@ def test_quiet_without_outdoor_or_mode_has_no_opinion():
     assert rig.at(snap(room_mode=None)).value is None
 
 
+def test_quiet_leaves_the_level_alone_while_the_time_program_is_on():
+    rig = quiet_rig()
+    # heating at an outdoor temperature that would give a level, and cooling
+    for values in ({"outdoor": 3.0}, {"room_mode": "cooling"}, {"outdoor": None}):
+        p = rig.at(snap(quiet_schedule=True, **values))
+        assert p.value is None and p.reason.key == "reason_quiet_schedule_on"
+    # off or not reported (older firmware, topic missing): as without the program
+    assert rig.at(snap(outdoor=3.0, quiet_schedule=False)).value is not None
+    assert rig.at(snap(outdoor=3.0, quiet_schedule=None)).value is not None
+
+
 def test_quiet_cooling_uses_fixed_level():
     p = quiet_rig(quiet_cooling_level=2).at(snap(room_mode="cooling", outdoor=30.0))
     assert p.value == QuietSetting(2, 1, 1)

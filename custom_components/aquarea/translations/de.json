@@ -1511,6 +1511,9 @@
     "reason_quiet_off": {
       "message": "Außen {outdoor} °C (gedämpft) unter {low} °C: aus"
     },
+    "reason_quiet_schedule_on": {
+      "message": "Das Zeitprogramm des Flüstermodus der Wärmepumpe ist an, die Stufe wird nicht angefasst"
+    },
     "reason_run_ext_active": {
       "message": "Abschaltgefahr, Raum {room} °C unter Ziel {target} °C: Verschiebung {shift} K"
     },

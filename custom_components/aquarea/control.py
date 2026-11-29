@@ -134,6 +134,7 @@ def build_snapshot(
         room=room,
         second_room=second_room,
         quiet=quiet,
+        quiet_schedule=_flag(topics.get("Quiet_Mode_Schedule")),
         run_seconds=run_seconds,
         stopped_seconds=stopped_seconds,
     )
