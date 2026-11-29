@@ -68,24 +68,49 @@ class AccessMonitor:
         self.mqtt_prefix = mqtt_prefix
         # last payload of each access topic; None until it arrives
         self.values: dict[str, Optional[str]] = dict.fromkeys(TOPICS)
-        self._unsubscribe: Optional[CALLBACK_TYPE] = None
+        # address of the board from <prefix>ip, for the certificate check
+        self.host: Optional[str] = None
+        self._unsubscribe: list[CALLBACK_TYPE] = []
 
     @property
     def reported_fingerprint(self) -> str:
         """Fingerprint the board reports, normalised; "" if none or not valid."""
         return normalize_fingerprint(self.values["fingerprint"]) or ""
 
+    @property
+    def https_running(self) -> bool:
+        return self.values["https"] == HTTPS_RUNNING
+
     async def async_start(self) -> None:
-        self._unsubscribe = await mqtt.async_subscribe(
-            self.hass, f"{self.mqtt_prefix}access/+", self._message_received, 1
+        self._unsubscribe.append(
+            await mqtt.async_subscribe(
+                self.hass, f"{self.mqtt_prefix}access/+", self._message_received, 1
+            )
+        )
+        self._unsubscribe.append(
+            await mqtt.async_subscribe(
+                self.hass, f"{self.mqtt_prefix}ip", self._ip_received, 1
+            )
         )
 
     @callback
+    def _ip_received(self, msg: mqtt.ReceiveMessage) -> None:
+        payload = msg.payload
+        if isinstance(payload, bytes):
+            payload = payload.decode("utf-8", errors="replace")
+        self.host = str(payload).strip() or None
+
+    @callback
     def async_stop(self) -> None:
-        if self._unsubscribe is not None:
-            self._unsubscribe()
-            self._unsubscribe = None
-        async_delete_issues(self.hass, self.entry.entry_id)
+        """Stop listening.
+
+        The issues stay: deleting them on every reload would drop the user's
+        "Ignore". They are removed when their condition is gone or the entry
+        is removed.
+        """
+        for unsubscribe in self._unsubscribe:
+            unsubscribe()
+        self._unsubscribe = []
 
     @callback
     def _message_received(self, msg: mqtt.ReceiveMessage) -> None:
@@ -106,7 +131,7 @@ class AccessMonitor:
         use_https = bool(options.get(CONF_USE_HTTPS))
         stored = options.get(CONF_CERT_FINGERPRINT) or ""
         reported = self.reported_fingerprint
-        https_running = self.values["https"] == HTTPS_RUNNING
+        https_running = self.https_running
         http_off = self.values["http_mode"] == HTTP_MODE_OFF
 
         self._set(
@@ -116,13 +141,13 @@ class AccessMonitor:
             {},
         )
 
-        needed = (https_running and (not use_https or not stored)) or (
-            http_off and not use_https
-        )
+        # HTTPS without a stored fingerprint is a mode of its own: the board's
+        # certificate is then verified against the CAs Home Assistant trusts
+        needed = not use_https and (https_running or http_off)
         self._set(
             ISSUE_FINGERPRINT_NEEDED,
             needed,
-            TRANSLATION_HTTP_OFF if http_off and not use_https else ISSUE_FINGERPRINT_NEEDED,
+            TRANSLATION_HTTP_OFF if http_off else ISSUE_FINGERPRINT_NEEDED,
             {"reported": format_fingerprint(reported) if reported else "-"},
         )
 

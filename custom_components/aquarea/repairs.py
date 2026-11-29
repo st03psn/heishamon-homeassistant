@@ -1,6 +1,8 @@
 """Repair flows of the access issues (API key, HTTPS fingerprint)."""
 from __future__ import annotations
 
+import logging
+
 from typing import Any, Optional
 
 import voluptuous as vol
@@ -12,8 +14,10 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
 
 from .access import ISSUE_API_KEY_NEEDED, AccessMonitor, format_fingerprint
-from .auth import normalize_api_key
+from .auth import async_served_fingerprint, normalize_api_key
 from .const import CONF_API_KEY, CONF_CERT_FINGERPRINT, CONF_USE_HTTPS, DOMAIN
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class _EntryRepairFlow(RepairsFlow):
@@ -87,22 +91,51 @@ class FingerprintRepairFlow(_EntryRepairFlow):
         reported = monitor.reported_fingerprint if monitor is not None else ""
         if not reported:
             return self.async_abort(reason="no_fingerprint")
-        if user_input is not None and self._shown == reported:
-            self._update_options(
-                entry, {CONF_USE_HTTPS: True, CONF_CERT_FINGERPRINT: reported}
-            )
-            return self.async_create_entry(data={})
-        # first view, or the board reported another fingerprint meanwhile
+        # never switch to HTTPS against a board that does not serve it
+        if not monitor.https_running:
+            return self.async_abort(reason="https_not_running")
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if self._shown != reported:
+                # the user compared another fingerprint than the one reported now
+                errors["base"] = "fingerprint_changed"
+            elif (error := await self._check_served(monitor.host, reported)) is not None:
+                errors["base"] = error
+            else:
+                self._update_options(
+                    entry, {CONF_USE_HTTPS: True, CONF_CERT_FINGERPRINT: reported}
+                )
+                return self.async_create_entry(data={})
         self._shown = reported
         stored = entry.options.get(CONF_CERT_FINGERPRINT) or ""
         return self.async_show_form(
             step_id="confirm",
             data_schema=vol.Schema({}),
+            errors=errors,
             description_placeholders={
                 "reported": format_fingerprint(reported),
                 "stored": format_fingerprint(stored) if stored else "-",
             },
         )
+
+    async def _check_served(self, host: Optional[str], reported: str) -> Optional[str]:
+        """Error key unless the board serves the certificate it reports over MQTT."""
+        if not host:
+            return "cannot_connect"
+        try:
+            served = await async_served_fingerprint(host)
+        except (OSError, TimeoutError) as err:
+            _LOGGER.debug("No TLS connection to HeishaMon at %s: %r", host, err)
+            return "cannot_connect"
+        if served != reported:
+            _LOGGER.warning(
+                "HeishaMon at %s serves a certificate with SHA-256 %s, but reports %s",
+                host,
+                served,
+                reported,
+            )
+            return "fingerprint_mismatch"
+        return None
 
 
 async def async_create_fix_flow(

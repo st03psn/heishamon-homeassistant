@@ -102,10 +102,10 @@ The binary sensor `Fault` is on while the heat pump reports a fault code (TOP44)
 Firmware that publishes its access state (`<prefix>access/login`, `https`, `http_mode`, `fingerprint`) gets Repairs issues when the options of the integration do not fit it; older firmware publishes nothing and gets none:
 
 - `API key needed`: a web password is set on HeishaMon but no API key is in the options. Reboot and firmware update need it; the repair asks for the key (created on HeishaMon under Settings → System).
-- `HTTPS: confirm the certificate`: HTTPS runs on HeishaMon but the options do not use HTTPS with a fingerprint, or plain HTTP is off while the options still use HTTP (then reboot and firmware update cannot work at all).
+- `HTTPS: confirm the certificate`: HTTPS runs on HeishaMon but the options do not use HTTPS, or plain HTTP is off while the options still use HTTP (then reboot and firmware update cannot work at all).
 - `Certificate has changed`: the board reports another fingerprint than the stored one.
 
-The HTTPS repairs show the fingerprint the board reports; compare it with the one on the HeishaMon settings page. Only on confirmation is HTTPS switched on and the fingerprint stored (other options are kept) and the integration reloaded. Nothing is adopted automatically. The issues disappear when the condition is gone.
+The HTTPS repairs show the fingerprint the board reports; compare it with the one on the HeishaMon settings page. Only on confirmation, and only if the board really serves a certificate with that fingerprint (checked over a TLS connection), is HTTPS switched on and the fingerprint stored (other options are kept) and the integration reloaded. Nothing is adopted automatically. The issues disappear when the condition is gone.
 
 ### Entity names
 

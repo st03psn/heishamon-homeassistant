@@ -1,7 +1,10 @@
 """Access to the HTTP endpoints of HeishaMon: web login and HTTPS."""
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import re
+import ssl
 from functools import lru_cache
 
 import aiohttp
@@ -90,3 +93,37 @@ def tls_error(err: Exception, host: str) -> HomeAssistantError | None:
         translation_key=key,
         translation_placeholders={"host": str(host)},
     )
+
+
+HTTPS_PORT = 443
+PROBE_TIMEOUT = 10
+
+
+def _probe_context() -> ssl.SSLContext:
+    """TLS context that accepts any certificate: only for reading its fingerprint."""
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    return context
+
+
+async def async_served_fingerprint(host: str, port: int = HTTPS_PORT) -> str:
+    """SHA-256 of the certificate the board serves, 64 lowercase hex characters.
+
+    The certificate is not verified here: the caller compares the result with
+    a fingerprint the user confirmed. Nothing is sent over the connection.
+    Raises OSError (including ssl.SSLError) or TimeoutError when no TLS
+    connection can be made.
+    """
+    async with asyncio.timeout(PROBE_TIMEOUT):
+        _reader, writer = await asyncio.open_connection(
+            host, port, ssl=_probe_context(), ssl_handshake_timeout=PROBE_TIMEOUT
+        )
+    try:
+        ssl_object = writer.get_extra_info("ssl_object")
+        der = ssl_object.getpeercert(binary_form=True) if ssl_object else None
+    finally:
+        writer.close()
+    if not der:
+        raise OSError("the board served no certificate")
+    return hashlib.sha256(der).hexdigest()
