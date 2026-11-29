@@ -23,21 +23,44 @@
           "use_https": "HTTPS verwenden",
           "cert_fingerprint": "Zertifikat-Fingerabdruck (SHA-256)",
           "firmware_source": "Firmware-Quelle",
-          "firmware_repository": "Eigenes Firmware-Repository (owner/repo)"
+          "firmware_repository": "Eigenes Firmware-Repository (owner/repo)",
+          "failsafe_heartbeat": "Failsafe-Herzschlag senden",
+          "configure_control": "Danach Regelung (Beta) einrichten"
         },
         "data_description": {
           "api_key": "Nur nötig, wenn bei HeishaMon ein Passwort gesetzt ist (Sicherheitsseite). 32 Hexadezimalzeichen; ohne Anmeldung leer lassen.",
           "use_https": "Mit HeishaMon über HTTPS sprechen (Neustart, Firmware-Upload). HTTPS muss bei HeishaMon eingeschaltet sein. Es gibt keinen Rückfall auf HTTP.",
           "cert_fingerprint": "Nur mit HTTPS. Den SHA-256-Fingerabdruck von der Zugangsseite von HeishaMon kopieren (64 Hexadezimalzeichen, Doppelpunkte und Leerzeichen sind erlaubt); nötig für das selbstsignierte Zertifikat von HeishaMon. Nur leer lassen, wenn ein Zertifikat hochgeladen wurde, das von einer Zertifizierungsstelle stammt, der Home Assistant vertraut, und das für die IP-Adresse der Platine gilt: es wird dann wie bei jeder Website geprüft.",
           "firmware_source": "GitHub-Repository, aus dem die Firmware-Aktualisierung die HeishaMon-Releases bezieht. Ein Release eines anderen Projekts ersetzt die Firmware auf dem Board, einschließlich ihrer Sicherheitsfunktionen.",
-          "firmware_repository": "Nur für die Quelle „Eigenes Repository“: ein GitHub-Repository in der Form owner/repo, zum Beispiel st03psn/HeishaMon."
+          "firmware_repository": "Nur für die Quelle „Eigenes Repository“: ein GitHub-Repository in der Form owner/repo, zum Beispiel st03psn/HeishaMon.",
+          "failsafe_heartbeat": "Sendet jede Minute einen Herzschlag an HeishaMon. Ist die Grundsicherung in HeishaMon an, setzt sie ihre sicheren Befehle, wenn der Herzschlag ausbleibt. Braucht Firmware mit Grundsicherung.",
+          "configure_control": "Öffnet danach die Einstellungen der Regelmodule."
+        }
+      },
+      "control": {
+        "title": "Regelung (Beta)",
+        "description": "Regelmodule entscheiden über Heizkurven-Verschiebung, Hauptschalter und Flüstermodus. Im Schattenmodus zeigen sie nur ihre Entscheidung, an die Wärmepumpe wird nichts geschrieben. Die Parameter sind Entitäten des Geräts HeishaMon control.",
+        "data": {
+          "control_shadow": "Schattenmodus einschalten",
+          "control_room_sensor": "Temperatur Referenzraum",
+          "control_second_room_sensor": "Temperatur zweiter Raum (optional)",
+          "control_outdoor_sensor": "Außentemperatur (optional)",
+          "control_quiet_mode": "Modul: Flüstermodus nach Außentemperatur",
+          "control_overheat_protection": "Modul: Überheizschutz",
+          "control_run_extension": "Modul: Laufverlängerung"
+        },
+        "data_description": {
+          "control_room_sensor": "Nötig für Überheizschutz und Laufverlängerung.",
+          "control_second_room_sensor": "Die Laufverlängerung wartet auch, bis dieser Raum sein Minimum hat.",
+          "control_outdoor_sensor": "Leer: Außentemperatur der Wärmepumpe."
         }
       }
     },
     "error": {
       "invalid_api_key": "Der API-Schlüssel muss leer sein oder aus genau 32 Hexadezimalzeichen bestehen.",
       "invalid_cert_fingerprint": "Der Zertifikat-Fingerabdruck muss leer sein oder ein SHA-256-Fingerabdruck aus genau 64 Hexadezimalzeichen (Doppelpunkte und Leerzeichen sind erlaubt).",
-      "invalid_firmware_repository": "Gib das Repository als owner/repo ein (Besitzer: Buchstaben, Ziffern und Bindestriche; Repository: Buchstaben, Ziffern, Punkte, Unterstriche und Bindestriche)."
+      "invalid_firmware_repository": "Gib das Repository als owner/repo ein (Besitzer: Buchstaben, Ziffern und Bindestriche; Repository: Buchstaben, Ziffern, Punkte, Unterstriche und Bindestriche).",
+      "room_sensor_required": "Überheizschutz und Laufverlängerung brauchen eine Temperatur des Referenzraums."
     }
   },
   "selector": {
@@ -661,6 +684,44 @@
       },
       "s0_watt": {
         "name": "HeishaMon S0 {device_id} Watt"
+      },
+      "control_shadow_shift": {
+        "name": "Schattenentscheidung Verschiebung"
+      },
+      "control_shadow_main_switch": {
+        "name": "Schattenentscheidung Hauptschalter",
+        "state": {
+          "on": "An",
+          "off": "Aus"
+        }
+      },
+      "control_shadow_quiet_mode": {
+        "name": "Schattenentscheidung Flüstermodus",
+        "state": {
+          "0": "Aus",
+          "1": "1",
+          "2": "2",
+          "3": "3",
+          "4": "Zeitplan"
+        }
+      },
+      "control_status": {
+        "name": "Regelung Status",
+        "state": {
+          "shadow": "Schattenmodus"
+        }
+      },
+      "failsafe_state": {
+        "name": "Grundsicherung",
+        "state": {
+          "off": "Aus",
+          "armed": "Bereit",
+          "triggered": "Ausgelöst",
+          "never_armed": "Noch nicht bereit"
+        }
+      },
+      "firmware_info": {
+        "name": "Firmware-Info"
       }
     },
     "event": {
@@ -1044,6 +1105,93 @@
       },
       "top85": {
         "name": "Zone 2 Heizkurve AT min"
+      },
+      "control_manual_hold_minutes": {
+        "name": "Halten nach Handeingriff"
+      },
+      "control_min_write_interval_minutes": {
+        "name": "Mindestabstand zwischen Schreibvorgängen"
+      },
+      "control_settle_minutes": {
+        "name": "Wartezeit vor dem Schreiben"
+      },
+      "control_base_shift": {
+        "name": "Grund-Verschiebung"
+      },
+      "control_quiet_mean_hours": {
+        "name": "Flüstermodus Fenster Außen-Mittel"
+      },
+      "control_quiet_min_hours": {
+        "name": "Flüstermodus Fenster Außen-Minimum"
+      },
+      "control_quiet_band_low": {
+        "name": "Flüstermodus niedrige Stufe ab"
+      },
+      "control_quiet_band_high": {
+        "name": "Flüstermodus hohe Stufe ab"
+      },
+      "control_quiet_hysteresis": {
+        "name": "Flüstermodus Hysterese"
+      },
+      "control_quiet_low_level": {
+        "name": "Flüstermodus niedrige Stufe"
+      },
+      "control_quiet_high_level": {
+        "name": "Flüstermodus hohe Stufe"
+      },
+      "control_quiet_cooling_level": {
+        "name": "Flüstermodus Stufe beim Kühlen"
+      },
+      "control_quiet_block_hours": {
+        "name": "Flüstermodus Blocklänge"
+      },
+      "control_overheat_off_above": {
+        "name": "Überheizschutz aus über"
+      },
+      "control_overheat_window_minutes": {
+        "name": "Überheizschutz Raumfenster"
+      },
+      "control_overheat_max_freq": {
+        "name": "Überheizschutz höchste Verdichterfrequenz"
+      },
+      "control_overheat_min_runtime_minutes": {
+        "name": "Überheizschutz Mindestlaufzeit"
+      },
+      "control_overheat_outdoor_min": {
+        "name": "Überheizschutz Außentemperatur mindestens"
+      },
+      "control_overheat_on_below": {
+        "name": "Überheizschutz ein unter"
+      },
+      "control_overheat_on_minutes": {
+        "name": "Überheizschutz ein nach"
+      },
+      "control_overheat_min_pause_minutes": {
+        "name": "Überheizschutz Mindestpause"
+      },
+      "control_run_ext_target": {
+        "name": "Laufverlängerung Raumziel"
+      },
+      "control_run_ext_offset": {
+        "name": "Laufverlängerung Verschiebung"
+      },
+      "control_run_ext_flow_delta": {
+        "name": "Laufverlängerung Vorlauf über Soll"
+      },
+      "control_run_ext_near_minutes": {
+        "name": "Laufverlängerung Abschaltgefahr nach"
+      },
+      "control_run_ext_start_hysteresis": {
+        "name": "Laufverlängerung Start-Hysterese"
+      },
+      "control_run_ext_end_hysteresis": {
+        "name": "Laufverlängerung Ende-Hysterese"
+      },
+      "control_run_ext_reached_minutes": {
+        "name": "Laufverlängerung Zielfenster"
+      },
+      "control_run_ext_second_room_min": {
+        "name": "Laufverlängerung zweiter Raum mindestens"
       }
     },
     "select": {
@@ -1204,6 +1352,15 @@
       },
       "set102": {
         "name": "Abtausignal"
+      },
+      "control_shift_decrease_needs_compressor": {
+        "name": "Verschiebung nur bei laufendem Verdichter senken"
+      },
+      "control_quiet_couple_priority": {
+        "name": "Flüstermodus setzt Priorität und Heizregelung"
+      },
+      "control_quiet_time_blocks": {
+        "name": "Flüstermodus Zeitblöcke (A/B-Test)"
       }
     },
     "button": {
@@ -1266,6 +1423,144 @@
     },
     "firmware_version_invalid": {
       "message": "„{version}“ ist keine Firmware-Version: erlaubt sind nur Buchstaben, Ziffern und . _ + -."
+    },
+    "reason_base_shift": {
+      "message": "Grund-Verschiebung {shift} K"
+    },
+    "reason_compressor_idle": {
+      "message": "Verdichter steht"
+    },
+    "reason_defrost": {
+      "message": "Abtauung"
+    },
+    "reason_direct_mode": {
+      "message": "Zone 1 nicht im Heizkurvenmodus (Direktmodus)"
+    },
+    "reason_input_unavailable": {
+      "message": "Unbekannt: {inputs}"
+    },
+    "reason_manual_override": {
+      "message": "Von Hand geändert, gehalten bis {until}"
+    },
+    "reason_mode_unknown": {
+      "message": "Räume werden weder geheizt noch gekühlt"
+    },
+    "reason_no_opinion": {
+      "message": "Kein Modul hat einen Vorschlag"
+    },
+    "reason_not_heating": {
+      "message": "Räume werden nicht geheizt"
+    },
+    "reason_offline": {
+      "message": "HeishaMon offline"
+    },
+    "reason_outdoor_unavailable": {
+      "message": "Außentemperatur unbekannt"
+    },
+    "reason_overheat_high_freq": {
+      "message": "Verdichter {freq} Hz, über {maximum} Hz: WP hat noch Bedarf"
+    },
+    "reason_overheat_manual_on": {
+      "message": "In der Pause von Hand eingeschaltet, Pause beendet"
+    },
+    "reason_overheat_min_pause": {
+      "message": "Raum wieder kalt, warte auf Mindestpause {minutes} min"
+    },
+    "reason_overheat_off": {
+      "message": "Raum-Minimum {room_min} °C über {minutes} min über {threshold} °C: ausschalten"
+    },
+    "reason_overheat_on": {
+      "message": "Raum wieder kalt: einschalten"
+    },
+    "reason_overheat_on_no_room": {
+      "message": "Keine Raumtemperatur: einschalten"
+    },
+    "reason_overheat_on_outdoor_cold": {
+      "message": "Außen kalt: einschalten"
+    },
+    "reason_overheat_outdoor_cold": {
+      "message": "Außen {outdoor} °C unter {minimum} °C"
+    },
+    "reason_overheat_pause": {
+      "message": "Pause, bis der Raum unter {below} °C ist"
+    },
+    "reason_overheat_released": {
+      "message": "Pause beendet"
+    },
+    "reason_overheat_room_ok": {
+      "message": "Raum-Minimum {room_min} °C über {minutes} min, nicht über {threshold} °C"
+    },
+    "reason_overheat_short_run": {
+      "message": "Verdichter läuft {run} min, weniger als {minimum} min"
+    },
+    "reason_overheat_switch_off": {
+      "message": "WP ist aus"
+    },
+    "reason_quiet_block": {
+      "message": "Außen {outdoor} °C (gedämpft) im Band {low}–{high} °C, Block {block}: Stufe {level}"
+    },
+    "reason_quiet_cooling": {
+      "message": "Kühlen: Stufe {level}"
+    },
+    "reason_quiet_high": {
+      "message": "Außen {outdoor} °C (gedämpft) ab {high} °C: Stufe {level}"
+    },
+    "reason_quiet_low": {
+      "message": "Außen {outdoor} °C (gedämpft) im Band {low}–{high} °C: Stufe {level}"
+    },
+    "reason_quiet_off": {
+      "message": "Außen {outdoor} °C (gedämpft) unter {low} °C: aus"
+    },
+    "reason_run_ext_active": {
+      "message": "Abschaltgefahr, Raum {room} °C unter Ziel {target} °C: Verschiebung {shift} K"
+    },
+    "reason_run_ext_negative_shift": {
+      "message": "Verschiebung ist negativ"
+    },
+    "reason_run_ext_no_shutdown": {
+      "message": "Keine Abschaltgefahr (Vorlauf nicht {minutes} min {delta} K über Soll)"
+    },
+    "reason_run_ext_reached": {
+      "message": "Raumziel {target} °C erreicht"
+    },
+    "reason_run_ext_room_warm": {
+      "message": "Raum {room} °C nicht unter Ziel {target} °C"
+    },
+    "reason_run_ext_too_warm": {
+      "message": "Raum {room} °C über {threshold} °C"
+    },
+    "reason_window_filling": {
+      "message": "Raumfenster {minutes} min noch nicht gefüllt"
+    },
+    "write_actual_unknown": {
+      "message": "Aktueller Wert unbekannt"
+    },
+    "write_defrost": {
+      "message": "Nicht während der Abtauung"
+    },
+    "write_direct_mode": {
+      "message": "Zone 1 nicht im Heizkurvenmodus"
+    },
+    "write_min_interval": {
+      "message": "Weniger als {minutes} min seit dem letzten Schreiben"
+    },
+    "write_no_decision": {
+      "message": "Nichts zu schreiben"
+    },
+    "write_now": {
+      "message": "Würde jetzt geschrieben"
+    },
+    "write_offline": {
+      "message": "HeishaMon offline"
+    },
+    "write_same_value": {
+      "message": "Schon gesetzt"
+    },
+    "write_settling": {
+      "message": "Entscheidung jünger als {minutes} min"
+    },
+    "write_shift_decrease_idle": {
+      "message": "Niedrigere Verschiebung wartet, bis der Verdichter läuft"
     }
   }
 }

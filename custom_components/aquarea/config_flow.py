@@ -15,6 +15,8 @@ from homeassistant.helpers.config_entry_flow import DiscoveryFlowHandler
 from homeassistant.helpers.service_info.mqtt import MqttServiceInfo
 
 from homeassistant.helpers.selector import (
+    EntitySelector,
+    EntitySelectorConfig,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
@@ -27,7 +29,16 @@ from .auth import normalize_api_key, normalize_fingerprint
 from .const import (
     CONF_API_KEY,
     CONF_CERT_FINGERPRINT,
+    CONF_CONTROL_OUTDOOR_SENSOR,
+    CONF_CONTROL_OVERHEAT,
+    CONF_CONTROL_QUIET_MODE,
+    CONF_CONTROL_ROOM_SENSOR,
+    CONF_CONTROL_RUN_EXTENSION,
+    CONF_CONTROL_SECOND_ROOM_SENSOR,
+    CONF_CONTROL_SHADOW,
     CONF_ENTITY_MANAGEMENT,
+    CONF_FAILSAFE_HEARTBEAT,
+    CONTROL_OPTIONS,
     CONF_FIRMWARE_REPOSITORY,
     CONF_FIRMWARE_SOURCE,
     CONF_HIDE_WITHOUT_EFFECT,
@@ -43,6 +54,14 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+# not stored: go on to the step of the control modules
+CONF_CONFIGURE_CONTROL = "configure_control"
+SENSOR_OPTIONS = (
+    CONF_CONTROL_ROOM_SENSOR,
+    CONF_CONTROL_SECOND_ROOM_SENSOR,
+    CONF_CONTROL_OUTDOOR_SENSOR,
+)
 
 
 async def _async_has_devices(_: HomeAssistant) -> bool:
@@ -117,6 +136,12 @@ class HeishaMonFlowHandler(DiscoveryFlowHandler[Awaitable[bool]], domain=DOMAIN)
 class HeishaMonOptionsFlow(OptionsFlow):
     """Choose how entities follow the installation reported by the heat pump."""
 
+    def __init__(self) -> None:
+        self._general: dict[str, Any] = {}
+
+    def _control_options(self) -> dict[str, Any]:
+        return {k: v for k, v in self.config_entry.options.items() if k in CONTROL_OPTIONS}
+
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
@@ -149,7 +174,12 @@ class HeishaMonOptionsFlow(OptionsFlow):
                     user_input[CONF_FIRMWARE_REPOSITORY] = repository
                 else:
                     user_input.pop(CONF_FIRMWARE_REPOSITORY, None)
-                return self.async_create_entry(data=user_input)
+                configure_control = user_input.pop(CONF_CONFIGURE_CONTROL, False)
+                if configure_control:
+                    self._general = user_input
+                    return await self.async_step_control()
+                # the control options are set in their own step and kept here
+                return self.async_create_entry(data={**self._control_options(), **user_input})
         values = user_input if user_input is not None else self.config_entry.options
         return self.async_show_form(
             step_id="init",
@@ -205,6 +235,49 @@ class HeishaMonOptionsFlow(OptionsFlow):
                             "suggested_value": values.get(CONF_FIRMWARE_REPOSITORY, "")
                         },
                     ): TextSelector(TextSelectorConfig(type=TextSelectorType.TEXT)),
+                    vol.Required(
+                        CONF_FAILSAFE_HEARTBEAT,
+                        default=values.get(CONF_FAILSAFE_HEARTBEAT, False),
+                    ): bool,
+                    vol.Required(CONF_CONFIGURE_CONTROL, default=False): bool,
                 }
             ),
+        )
+
+    async def async_step_control(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Control modules (beta): shadow mode, sensors, modules."""
+        errors: dict[str, str] = {}
+        if user_input is not None and CONF_CONTROL_SHADOW in user_input:
+            control = {k: user_input.get(k, False) for k in (
+                CONF_CONTROL_SHADOW,
+                CONF_CONTROL_QUIET_MODE,
+                CONF_CONTROL_OVERHEAT,
+                CONF_CONTROL_RUN_EXTENSION,
+            )}
+            for key in SENSOR_OPTIONS:
+                if user_input.get(key):
+                    control[key] = user_input[key]
+            needs_room = control[CONF_CONTROL_OVERHEAT] or control[CONF_CONTROL_RUN_EXTENSION]
+            if control[CONF_CONTROL_SHADOW] and needs_room and not control.get(CONF_CONTROL_ROOM_SENSOR):
+                errors[CONF_CONTROL_ROOM_SENSOR] = "room_sensor_required"
+            else:
+                return self.async_create_entry(data={**self._general, **control})
+            values: dict[str, Any] = user_input
+        else:
+            values = dict(self.config_entry.options)
+        temperature = EntitySelector(
+            EntitySelectorConfig(domain="sensor", device_class="temperature")
+        )
+        schema: dict[Any, Any] = {
+            vol.Required(CONF_CONTROL_SHADOW, default=values.get(CONF_CONTROL_SHADOW, False)): bool,
+        }
+        for key in SENSOR_OPTIONS:
+            # suggested value, not default: clearing the field must work
+            schema[vol.Optional(key, description={"suggested_value": values.get(key)})] = temperature
+        for key in (CONF_CONTROL_QUIET_MODE, CONF_CONTROL_OVERHEAT, CONF_CONTROL_RUN_EXTENSION):
+            schema[vol.Required(key, default=values.get(key, False))] = bool
+        return self.async_show_form(
+            step_id="control", errors=errors, data_schema=vol.Schema(schema)
         )

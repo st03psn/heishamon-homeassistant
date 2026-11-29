@@ -518,6 +518,14 @@ def test_arbiter_quiet_override_on_any_part():
     assert d.module == MANUAL_MODULE
 
 
+def test_arbiter_quiet_part_arriving_later_is_no_override():
+    arbiter = Arbiter(Actuator.QUIET)
+    proposals = [prop("quiet_mode", Priority.EFFICIENCY, QuietSetting(1, 1, 1), Actuator.QUIET)]
+    arbiter.decide(snap(0, quiet=QuietSetting(0)), proposals, ControlParams())
+    d = arbiter.decide(snap(60, quiet=QuietSetting(0, 0, 0)), proposals, ControlParams())
+    assert d.module == "quiet_mode"
+
+
 def test_arbiter_no_opinion():
     d = Arbiter(Actuator.MAIN_SWITCH).decide(snap(), [prop("x", Priority.PROTECTION, None, Actuator.MAIN_SWITCH)], ControlParams())
     assert d.value is None and d.reason.key == "reason_no_opinion"

@@ -70,7 +70,8 @@ class Arbiter:
             return
         previous = self.last_actual
         self.last_actual = actual
-        if previous is None or same_value(actual, previous):
+        # a part that was not known before (a topic that came later) is no change
+        if previous is None or same_value(previous, actual):
             return
         if (
             self.expected is not None

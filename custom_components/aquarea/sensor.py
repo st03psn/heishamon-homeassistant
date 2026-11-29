@@ -39,6 +39,7 @@ from . import build_device_info
 from .features import FeatureGatedEntity
 from .translated_name import TranslatedNameMixin
 from .hub_entities import build_hub_sensors
+from .control_entities import build_control_sensors
 
 
 # async_setup_platform should be defined if one wants to support config via configuration.yaml
@@ -210,6 +211,7 @@ async def async_setup_entry(
                 max_sub_interval=timedelta(minutes=5),
             ))
     async_add_entities(integration_sensors)
+    async_add_entities(build_control_sensors(hass, config_entry))
 
 
 def compute_cop(values) -> Optional[float]:

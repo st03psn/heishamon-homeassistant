@@ -23,21 +23,44 @@
           "use_https": "Use HTTPS",
           "cert_fingerprint": "Certificate fingerprint (SHA-256)",
           "firmware_source": "Firmware source",
-          "firmware_repository": "Custom firmware repository (owner/repo)"
+          "firmware_repository": "Custom firmware repository (owner/repo)",
+          "failsafe_heartbeat": "Send failsafe heartbeat",
+          "configure_control": "Set up control (beta) next"
         },
         "data_description": {
           "api_key": "Only needed if a password is set on HeishaMon (security page). 32 hexadecimal characters; leave empty without login.",
           "use_https": "Talk to HeishaMon over HTTPS (reboot, firmware upload). Requires HTTPS to be enabled on HeishaMon. There is no fallback to HTTP.",
           "cert_fingerprint": "Only used with HTTPS. Copy the SHA-256 fingerprint shown on the access page of HeishaMon (64 hexadecimal characters, colons and spaces are allowed); this is needed for the self-signed certificate of HeishaMon. Leave empty only if you uploaded a certificate that is issued by a certificate authority Home Assistant trusts and is valid for the IP address of the board: it is then verified like any web site.",
           "firmware_source": "GitHub repository the firmware update entity takes HeishaMon releases from. Installing a release of another project replaces the firmware on the board, including its security features.",
-          "firmware_repository": "Only used with the source \"custom\": a GitHub repository written as owner/repo, for example st03psn/HeishaMon."
+          "firmware_repository": "Only used with the source \"custom\": a GitHub repository written as owner/repo, for example st03psn/HeishaMon.",
+          "failsafe_heartbeat": "Publish a heartbeat to HeishaMon every minute. With the failsafe switched on in HeishaMon, it applies its own list of safe commands when the heartbeat stops. Needs firmware with the failsafe.",
+          "configure_control": "Opens the settings of the control modules after this step."
+        }
+      },
+      "control": {
+        "title": "Control (beta)",
+        "description": "Control modules decide the heating curve shift, the main switch and the quiet mode. In shadow mode they only show their decisions: nothing is written to the heat pump. The parameters are entities of the device HeishaMon control.",
+        "data": {
+          "control_shadow": "Enable shadow mode",
+          "control_room_sensor": "Reference room temperature",
+          "control_second_room_sensor": "Second room temperature (optional)",
+          "control_outdoor_sensor": "Outdoor temperature (optional)",
+          "control_quiet_mode": "Module: quiet mode by outdoor temperature",
+          "control_overheat_protection": "Module: overheat protection",
+          "control_run_extension": "Module: run extension"
+        },
+        "data_description": {
+          "control_room_sensor": "Needed by the overheat protection and the run extension.",
+          "control_second_room_sensor": "The run extension also waits until this room has its minimum.",
+          "control_outdoor_sensor": "Leave empty to use the outdoor temperature of the heat pump."
         }
       }
     },
     "error": {
       "invalid_api_key": "The API key must be empty or consist of exactly 32 hexadecimal characters.",
       "invalid_cert_fingerprint": "The certificate fingerprint must be empty or a SHA-256 fingerprint of exactly 64 hexadecimal characters (colons and spaces are allowed).",
-      "invalid_firmware_repository": "Enter the repository as owner/repo (letters, digits and hyphens for the owner; letters, digits, dots, underscores and hyphens for the repository)."
+      "invalid_firmware_repository": "Enter the repository as owner/repo (letters, digits and hyphens for the owner; letters, digits, dots, underscores and hyphens for the repository).",
+      "room_sensor_required": "The overheat protection and the run extension need a reference room temperature."
     }
   },
   "selector": {
@@ -661,6 +684,44 @@
       },
       "s0_watt": {
         "name": "HeishaMon s0 {device_id} Watt"
+      },
+      "control_shadow_shift": {
+        "name": "Shadow decision shift"
+      },
+      "control_shadow_main_switch": {
+        "name": "Shadow decision main switch",
+        "state": {
+          "on": "On",
+          "off": "Off"
+        }
+      },
+      "control_shadow_quiet_mode": {
+        "name": "Shadow decision quiet mode",
+        "state": {
+          "0": "Off",
+          "1": "1",
+          "2": "2",
+          "3": "3",
+          "4": "Scheduled"
+        }
+      },
+      "control_status": {
+        "name": "Control status",
+        "state": {
+          "shadow": "Shadow mode"
+        }
+      },
+      "failsafe_state": {
+        "name": "Failsafe",
+        "state": {
+          "off": "Off",
+          "armed": "Armed",
+          "triggered": "Triggered",
+          "never_armed": "Not armed yet"
+        }
+      },
+      "firmware_info": {
+        "name": "Firmware info"
       }
     },
     "event": {
@@ -1044,6 +1105,93 @@
       },
       "top85": {
         "name": "Zone 2 heat curve outside low"
+      },
+      "control_manual_hold_minutes": {
+        "name": "Hold after manual change"
+      },
+      "control_min_write_interval_minutes": {
+        "name": "Minimum time between writes"
+      },
+      "control_settle_minutes": {
+        "name": "Settle time before writing"
+      },
+      "control_base_shift": {
+        "name": "Base shift"
+      },
+      "control_quiet_mean_hours": {
+        "name": "Quiet mode outdoor mean window"
+      },
+      "control_quiet_min_hours": {
+        "name": "Quiet mode outdoor minimum window"
+      },
+      "control_quiet_band_low": {
+        "name": "Quiet mode low level from"
+      },
+      "control_quiet_band_high": {
+        "name": "Quiet mode high level from"
+      },
+      "control_quiet_hysteresis": {
+        "name": "Quiet mode hysteresis"
+      },
+      "control_quiet_low_level": {
+        "name": "Quiet mode low level"
+      },
+      "control_quiet_high_level": {
+        "name": "Quiet mode high level"
+      },
+      "control_quiet_cooling_level": {
+        "name": "Quiet mode level when cooling"
+      },
+      "control_quiet_block_hours": {
+        "name": "Quiet mode block length"
+      },
+      "control_overheat_off_above": {
+        "name": "Overheat protection off above"
+      },
+      "control_overheat_window_minutes": {
+        "name": "Overheat protection room window"
+      },
+      "control_overheat_max_freq": {
+        "name": "Overheat protection max compressor frequency"
+      },
+      "control_overheat_min_runtime_minutes": {
+        "name": "Overheat protection minimum run time"
+      },
+      "control_overheat_outdoor_min": {
+        "name": "Overheat protection minimum outdoor temperature"
+      },
+      "control_overheat_on_below": {
+        "name": "Overheat protection on below"
+      },
+      "control_overheat_on_minutes": {
+        "name": "Overheat protection on after"
+      },
+      "control_overheat_min_pause_minutes": {
+        "name": "Overheat protection minimum pause"
+      },
+      "control_run_ext_target": {
+        "name": "Run extension room target"
+      },
+      "control_run_ext_offset": {
+        "name": "Run extension shift offset"
+      },
+      "control_run_ext_flow_delta": {
+        "name": "Run extension flow above target"
+      },
+      "control_run_ext_near_minutes": {
+        "name": "Run extension shutdown near after"
+      },
+      "control_run_ext_start_hysteresis": {
+        "name": "Run extension start hysteresis"
+      },
+      "control_run_ext_end_hysteresis": {
+        "name": "Run extension end hysteresis"
+      },
+      "control_run_ext_reached_minutes": {
+        "name": "Run extension target window"
+      },
+      "control_run_ext_second_room_min": {
+        "name": "Run extension second room minimum"
       }
     },
     "select": {
@@ -1204,6 +1352,15 @@
       },
       "set102": {
         "name": "Defrost signal"
+      },
+      "control_shift_decrease_needs_compressor": {
+        "name": "Lower shift only while compressor runs"
+      },
+      "control_quiet_couple_priority": {
+        "name": "Quiet mode sets priority and heating control"
+      },
+      "control_quiet_time_blocks": {
+        "name": "Quiet mode time blocks (A/B test)"
       }
     },
     "button": {
@@ -1266,6 +1423,144 @@
     },
     "firmware_version_invalid": {
       "message": "\"{version}\" is not a firmware version: only letters, digits and . _ + - are allowed."
+    },
+    "reason_base_shift": {
+      "message": "Base shift {shift} K"
+    },
+    "reason_compressor_idle": {
+      "message": "Compressor stands"
+    },
+    "reason_defrost": {
+      "message": "Defrosting"
+    },
+    "reason_direct_mode": {
+      "message": "Zone 1 is not on the heating curve (direct mode)"
+    },
+    "reason_input_unavailable": {
+      "message": "Not known: {inputs}"
+    },
+    "reason_manual_override": {
+      "message": "Changed by hand, held until {until}"
+    },
+    "reason_mode_unknown": {
+      "message": "Rooms are neither heated nor cooled"
+    },
+    "reason_no_opinion": {
+      "message": "No module has an opinion"
+    },
+    "reason_not_heating": {
+      "message": "Rooms are not heated"
+    },
+    "reason_offline": {
+      "message": "HeishaMon offline"
+    },
+    "reason_outdoor_unavailable": {
+      "message": "Outdoor temperature not known"
+    },
+    "reason_overheat_high_freq": {
+      "message": "Compressor at {freq} Hz, above {maximum} Hz: the heat pump still has demand"
+    },
+    "reason_overheat_manual_on": {
+      "message": "Switched on by hand during the pause, pause ended"
+    },
+    "reason_overheat_min_pause": {
+      "message": "Room cold again, waiting for the minimum pause of {minutes} min"
+    },
+    "reason_overheat_off": {
+      "message": "Room minimum {room_min} °C over {minutes} min above {threshold} °C: switch off"
+    },
+    "reason_overheat_on": {
+      "message": "Room cold again: switch on"
+    },
+    "reason_overheat_on_no_room": {
+      "message": "No room temperature: switch on"
+    },
+    "reason_overheat_on_outdoor_cold": {
+      "message": "Cold outside: switch on"
+    },
+    "reason_overheat_outdoor_cold": {
+      "message": "Outdoor {outdoor} °C below {minimum} °C"
+    },
+    "reason_overheat_pause": {
+      "message": "Pause until the room is below {below} °C"
+    },
+    "reason_overheat_released": {
+      "message": "Pause ended"
+    },
+    "reason_overheat_room_ok": {
+      "message": "Room minimum {room_min} °C over {minutes} min, not above {threshold} °C"
+    },
+    "reason_overheat_short_run": {
+      "message": "Compressor runs {run} min, less than {minimum} min"
+    },
+    "reason_overheat_switch_off": {
+      "message": "Heat pump is off"
+    },
+    "reason_quiet_block": {
+      "message": "Outdoor {outdoor} °C (damped) in band {low}–{high} °C, block {block}: level {level}"
+    },
+    "reason_quiet_cooling": {
+      "message": "Cooling: level {level}"
+    },
+    "reason_quiet_high": {
+      "message": "Outdoor {outdoor} °C (damped) from {high} °C: level {level}"
+    },
+    "reason_quiet_low": {
+      "message": "Outdoor {outdoor} °C (damped) in band {low}–{high} °C: level {level}"
+    },
+    "reason_quiet_off": {
+      "message": "Outdoor {outdoor} °C (damped) below {low} °C: off"
+    },
+    "reason_run_ext_active": {
+      "message": "Shutdown near, room {room} °C below target {target} °C: shift {shift} K"
+    },
+    "reason_run_ext_negative_shift": {
+      "message": "Shift is negative"
+    },
+    "reason_run_ext_no_shutdown": {
+      "message": "No shutdown near (flow not {delta} K above target for {minutes} min)"
+    },
+    "reason_run_ext_reached": {
+      "message": "Room target {target} °C reached"
+    },
+    "reason_run_ext_room_warm": {
+      "message": "Room {room} °C not below target {target} °C"
+    },
+    "reason_run_ext_too_warm": {
+      "message": "Room {room} °C above {threshold} °C"
+    },
+    "reason_window_filling": {
+      "message": "Room window of {minutes} min not filled yet"
+    },
+    "write_actual_unknown": {
+      "message": "Current value not known"
+    },
+    "write_defrost": {
+      "message": "Not during defrost"
+    },
+    "write_direct_mode": {
+      "message": "Zone 1 is not on the heating curve"
+    },
+    "write_min_interval": {
+      "message": "Less than {minutes} min since the last write"
+    },
+    "write_no_decision": {
+      "message": "Nothing to write"
+    },
+    "write_now": {
+      "message": "Would be written now"
+    },
+    "write_offline": {
+      "message": "HeishaMon offline"
+    },
+    "write_same_value": {
+      "message": "Already set"
+    },
+    "write_settling": {
+      "message": "Decision younger than {minutes} min"
+    },
+    "write_shift_decrease_idle": {
+      "message": "A lower shift waits for the compressor to run"
     }
   }
 }
