@@ -307,7 +307,7 @@ async def test_fingerprint_flow_refuses_other_served_certificate(hass, mqtt_mock
     assert entry.options[CONF_CERT_FINGERPRINT] == FP
 
 
-@pytest.mark.parametrize("error", [OSError("refused"), TimeoutError()])
+@pytest.mark.parametrize("error", [OSError("refused"), TimeoutError(), UnicodeError("label too long"), ValueError("NUL")])
 async def test_fingerprint_flow_cannot_connect(hass, mqtt_mock, served, error):
     served.side_effect = error
     entry = await _setup(hass)

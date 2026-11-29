@@ -124,7 +124,7 @@ class FingerprintRepairFlow(_EntryRepairFlow):
             return "cannot_connect"
         try:
             served = await async_served_fingerprint(host)
-        except (OSError, TimeoutError) as err:
+        except (OSError, TimeoutError, ValueError) as err:
             _LOGGER.debug("No TLS connection to HeishaMon at %s: %r", host, err)
             return "cannot_connect"
         if served != reported:
