@@ -78,3 +78,23 @@ async def test_name_follows_language_and_entity_id_is_stable(hass, mqtt_mock, la
     assert state is not None
     # Home Assistant puts the name of the device in front of the entity name
     assert state.attributes["friendly_name"] == name
+
+
+def test_control_reason_texts_exist_with_their_placeholders():
+    """Every reason key of the control logic has a text in en and de with the same placeholders."""
+    import re
+
+    logic = COMPONENT / "logic" / "control"
+    source = "\n".join(p.read_text(encoding="utf-8") for p in logic.glob("*.py"))
+    keys = set(re.findall(r'"((?:reason|write)_[a-z_]+)"', source)) - {"write_reason"}
+    en = _load("translations/en.json")["exceptions"]
+    de = _load("translations/de.json")["exceptions"]
+    assert sorted(k for k in keys if k not in en or k not in de) == []
+    pattern = re.compile(r"{(\w+)}")
+    for key in keys:
+        assert set(pattern.findall(en[key]["message"])) == set(pattern.findall(de[key]["message"])), key
+    # placeholders the code passes are all used by the text
+    for key, names in re.findall(r'Reason\(\s*"((?:reason|write)_[a-z_]+)",\s*\{([^}]*)\}', source):
+        passed = set(re.findall(r'"(\w+)":', names))
+        if "**" not in names:
+            assert passed <= set(pattern.findall(en[key]["message"])), key

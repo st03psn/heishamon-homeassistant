@@ -14,6 +14,7 @@ from .definitions.descriptions import HeishaMonSwitchEntityDescription
 from .definitions.switches import build_switches
 from . import build_device_info
 from .hub import find_hub
+from .control_entities import build_control_switches
 from .features import FeatureGatedEntity
 from .translated_name import TranslatedNameMixin
 from .retry_mixin import CommandRetryMixin
@@ -37,6 +38,7 @@ async def async_setup_entry(
         HeishaMonMQTTSwitch(hass, description, config_entry)
         for description in build_switches(discovery_prefix)
     )
+    async_add_entities(build_control_switches(hass, config_entry))
 
 
 class HeishaMonMQTTSwitch(TranslatedNameMixin, FeatureGatedEntity, CommandRetryMixin, SwitchEntity):

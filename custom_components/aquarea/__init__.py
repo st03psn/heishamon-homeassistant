@@ -23,6 +23,9 @@ from .features import FeatureTracker, ManagedEntity, managed_entities
 from .child_visibility import ChildVisibility, topic_ids_of_commands
 from .setting_labels import SettingLabels
 from .hub import HeatPumpHub, storage_key
+from .control import ControlLoop, control_enabled
+from .firmware import FirmwareMonitor
+from .logic.control.params import ControlParams
 from .model_catalog import ModelCatalog
 
 PLATFORMS = [
@@ -136,6 +139,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     ]
     hub.labels = SettingLabels(hass, entry.entry_id, descriptions, mqtt_topic)
     await hub.async_load()
+    firmware = FirmwareMonitor(hass, entry, mqtt_topic)
+    hass.data[DOMAIN][entry.entry_id]["firmware"] = firmware
+    control = None
+    if control_enabled(entry):
+        params = ControlParams()
+        hass.data[DOMAIN][entry.entry_id]["control_params"] = params
+        control = ControlLoop(hass, entry, hub, params)
+        hass.data[DOMAIN][entry.entry_id]["control"] = control
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await tracker.async_start()
@@ -144,6 +155,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data[DOMAIN][entry.entry_id]["access"] = access
     await access.async_start()
     entry.async_on_unload(access.async_stop)
+    await firmware.async_start()
+    entry.async_on_unload(firmware.async_stop)
+    if control is not None:
+        await control.async_start()
+        entry.async_on_unload(control.async_stop)
     visibility = ChildVisibility(hass, entry, hub, topic_ids_of_commands(descriptions, mqtt_topic))
     visibility.start()
     entry.async_on_unload(visibility.stop)
@@ -173,6 +189,12 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if (hub := data.get("hub")) is not None:
             await hub.async_stop()
     return unloaded
+
+
+def control_device_identifier(mqtt_topic: str) -> tuple[str, str]:
+    """Identifier of the device that holds the control entities."""
+    heatpump_identifier = _compute_identifiers(mqtt_topic)[DeviceType.HEATPUMP][1]
+    return (DOMAIN, f"{heatpump_identifier}-control")
 
 
 def _sub_device_identifier(mqtt_topic: str, device_type: DeviceType) -> tuple[str, str]:
@@ -293,6 +315,15 @@ def build_device_info(hass: HomeAssistant, device_type: DeviceType, mqtt_topic: 
             identifiers={identifiers[DeviceType.HEISHAMON]},
             name="HeishaMon",
         )
+    elif device_type == DeviceType.CONTROL:
+        device_info_fields = {
+            "identifiers": {control_device_identifier(mqtt_topic)},
+            "name": "HeishaMon control",
+        }
+        via_device_id = hass.data.get(DOMAIN, {}).get(config_entry_id, {}).get("heatpump_device_id")
+        if via_device_id is not None:
+            device_info_fields["via_device_id"] = via_device_id
+        return DeviceInfo(**device_info_fields)
     assert False, f"{device_type} management has not been implemented"
 
 

@@ -8,6 +8,8 @@ DOMAIN = "aquarea"
 class DeviceType(Enum):
     HEATPUMP = 1
     HEISHAMON = 2
+    # parameters and decisions of the control modules
+    CONTROL = 3
 
 
 # identifier suffix and translation key of the heat pump sub-devices (none at the moment)
@@ -69,3 +71,31 @@ FORK_FIRMWARE_REPOSITORY = "st03psn/HeishaMon"
 ORIGINAL_FIRMWARE_REPOSITORY = "heishamon/HeishaMon"
 # the repository name must not consist of dots only ("." and ".." are paths)
 FIRMWARE_REPOSITORY_PATTERN = r"^[A-Za-z0-9-]+/(?!\.+$)[A-Za-z0-9._-]+$"
+
+# publish <prefix>failsafe/heartbeat every minute, so the failsafe of the firmware can arm
+CONF_FAILSAFE_HEARTBEAT = "failsafe_heartbeat"
+
+# control modules (beta): evaluated in shadow mode, nothing is written
+CONF_CONTROL_SHADOW = "control_shadow"
+CONF_CONTROL_ROOM_SENSOR = "control_room_sensor"
+CONF_CONTROL_SECOND_ROOM_SENSOR = "control_second_room_sensor"
+# empty: the outdoor temperature of the heat pump
+CONF_CONTROL_OUTDOOR_SENSOR = "control_outdoor_sensor"
+CONF_CONTROL_QUIET_MODE = "control_quiet_mode"
+CONF_CONTROL_OVERHEAT = "control_overheat_protection"
+CONF_CONTROL_RUN_EXTENSION = "control_run_extension"
+# option key of each module switch, by module key
+CONTROL_MODULE_OPTIONS = {
+    "quiet_mode": CONF_CONTROL_QUIET_MODE,
+    "overheat_protection": CONF_CONTROL_OVERHEAT,
+    "run_extension": CONF_CONTROL_RUN_EXTENSION,
+}
+CONTROL_OPTIONS = (
+    CONF_CONTROL_SHADOW,
+    CONF_CONTROL_ROOM_SENSOR,
+    CONF_CONTROL_SECOND_ROOM_SENSOR,
+    CONF_CONTROL_OUTDOOR_SENSOR,
+    CONF_CONTROL_QUIET_MODE,
+    CONF_CONTROL_OVERHEAT,
+    CONF_CONTROL_RUN_EXTENSION,
+)

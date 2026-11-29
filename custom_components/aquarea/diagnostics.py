@@ -7,7 +7,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_API_KEY
+from .const import CONF_API_KEY, DOMAIN
 from .hub import get_hub
 
 TO_REDACT = {CONF_API_KEY}
@@ -24,6 +24,9 @@ async def async_get_config_entry_diagnostics(
     of HeishaMon) and stays readable.
     """
     hub = get_hub(hass, entry.entry_id)
+    data = hass.data[DOMAIN][entry.entry_id]
+    control = data.get("control")
+    firmware = data.get("firmware")
     return {
         "entry": {
             "data": async_redact_data(entry.data, TO_REDACT),
@@ -34,4 +37,7 @@ async def async_get_config_entry_diagnostics(
         "cycles": hub.cycles.as_dict(),
         "journal": hub.journal.as_dict()["entries"],
         "topics": dict(sorted(hub.topics.items())),
+        "firmware": None if firmware is None else firmware.as_diagnostics(),
+        # decisions of the control modules (shadow mode) and their log
+        "control": None if control is None else control.as_diagnostics(),
     }
