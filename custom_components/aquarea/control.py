@@ -22,6 +22,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import TemperatureConverter
@@ -45,6 +46,15 @@ from .logic.state import COOLING_MODES
 _LOGGER = logging.getLogger(__name__)
 
 INTERVAL = timedelta(seconds=60)
+
+STATE_STORE_VERSION = 1
+# a changed state is written after this many seconds (and on unload and shutdown)
+SAVE_DELAY = 30
+
+
+def control_storage_key(entry_id: str) -> str:
+    """Key of the file with the control state of one config entry."""
+    return f"{DOMAIN}_control_state_{entry_id}"
 
 
 def control_enabled(entry: ConfigEntry) -> bool:
@@ -201,6 +211,10 @@ class ControlLoop:
         self._fingerprint: Any = None
         self._listeners: list[Callable[[], None]] = []
         self._unsubscribe: list[CALLBACK_TYPE] = []
+        self._store: Store = Store(hass, STATE_STORE_VERSION, control_storage_key(entry.entry_id))
+        # the state as it was last handed to the store, without its time stamp
+        self._saved: Any = None
+        self._unsaved = False
 
     @property
     def actuators(self) -> list[Actuator]:
@@ -210,6 +224,8 @@ class ControlLoop:
         self._texts = await async_get_translations(
             self.hass, self.hass.config.language, "exceptions", [DOMAIN]
         )
+        # before anything can trigger an evaluation
+        await self._async_restore()
         self._unsubscribe.append(self.hub.async_add_listener(self._hub_changed))
         sensors = [s for s in (self.room_sensor, self.second_room_sensor, self.outdoor_sensor) if s]
         if sensors:
@@ -224,6 +240,47 @@ class ControlLoop:
         for unsubscribe in self._unsubscribe:
             unsubscribe()
         self._unsubscribe.clear()
+
+    async def _async_restore(self) -> None:
+        """Take the saved state back before the first evaluation; never fails."""
+        try:
+            data = await self._store.async_load()
+            now = dt_util.utcnow().timestamp()
+            self.engine.restore_state(data, now)
+        except Exception:  # noqa: BLE001 - a bad file must not stop the control
+            _LOGGER.debug("Control state not restored", exc_info=True)
+            return
+        self._saved = self._state_to_save(dt_util.utcnow().timestamp())
+
+    def _state_to_save(self, now: float) -> Any:
+        state = self.engine.export_state(now)
+        state.pop("saved_at", None)
+        return state
+
+    @callback
+    def _save_if_changed(self) -> None:
+        now = dt_util.utcnow().timestamp()
+        state = self._state_to_save(now)
+        if state == self._saved:
+            return
+        self._saved = state
+        self._unsaved = True
+        self._store.async_delay_save(self._data_to_save, SAVE_DELAY)
+
+    @callback
+    def _data_to_save(self) -> dict[str, Any]:
+        self._unsaved = False
+        return self.engine.export_state(dt_util.utcnow().timestamp())
+
+    async def async_flush(self) -> None:
+        """Write the state now (unload, reload).
+
+        Always, not only when a delayed write is pending: that write may have
+        started and not yet reached the file, and the next load must not read
+        the older file.
+        """
+        self._unsaved = False
+        await self._store.async_save(self.engine.export_state(dt_util.utcnow().timestamp()))
 
     def async_add_listener(self, listener: Callable[[], None]) -> CALLBACK_TYPE:
         self._listeners.append(listener)
@@ -279,6 +336,7 @@ class ControlLoop:
         self._fingerprint = fingerprint
         self.decisions = self.engine.evaluate(snapshot)
         self.last_evaluation = snapshot.now
+        self._save_if_changed()
         for decision in self.decisions.values():
             self.hass.async_create_task(self.writer.async_apply(decision))
         for listener in list(self._listeners):

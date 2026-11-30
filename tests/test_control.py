@@ -331,6 +331,82 @@ async def test_parameters_survive_a_restart(hass, mqtt_mock):
     await hass.async_block_till_done()
 
 
+# --- state over a restart ---
+
+
+def _state_key(entry):
+    from custom_components.aquarea.control import control_storage_key
+
+    return control_storage_key(entry.entry_id)
+
+
+async def test_control_state_survives_a_reload(hass, mqtt_mock, hass_storage):
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.aquarea.logic.control.model import Actuator
+
+    entry = await _setup(hass, CONTROL)
+    control = hass.data[DOMAIN][entry.entry_id]["control"]
+    until = dt_util.utcnow().timestamp() + 1800
+    control.engine.arbiters[Actuator.SHIFT].override_until = until
+    control.async_evaluate()
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    saved = hass_storage[_state_key(entry)]["data"]
+    assert saved["version"] == 1 and saved["arbiters"]["shift"]["override_until"] == until
+    control = hass.data[DOMAIN][entry.entry_id]["control"]
+    assert control.engine.arbiters[Actuator.SHIFT].override_until == until
+    assert _command_publishes(mqtt_mock) == []
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        {"version": 1, "minor_version": 1, "data": "garbage"},
+        {"version": 1, "minor_version": 1, "data": {"version": 99}},
+        {"version": 1, "minor_version": 1, "data": {"version": 1, "modules": 5, "arbiters": {"shift": "x"}}},
+        {"version": 7, "minor_version": 1, "data": {"version": 1}},
+    ],
+)
+async def test_unreadable_control_state_starts_fresh(hass, mqtt_mock, hass_storage, stored):
+    from custom_components.aquarea.logic.control.model import Actuator
+
+    entry = MockConfigEntry(domain=DOMAIN, data={"discovery_prefix": PREFIX}, options=CONTROL, version=2)
+    entry.add_to_hass(hass)
+    hass_storage[_state_key(entry)] = {"key": _state_key(entry), **stored}
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    control = hass.data[DOMAIN][entry.entry_id]["control"]
+    assert control.engine.arbiters[Actuator.SHIFT].override_until is None
+    assert control.decisions
+    # nothing of it was taken over: the state is that of a fresh engine
+    from custom_components.aquarea.logic.control.engine import ControlEngine
+
+    fresh = ControlEngine(control.params, control.modules, control.second_room_sensor is not None)
+    assert control.engine.export_state(0.0)["modules"] == fresh.export_state(0.0)["modules"]
+    assert control.engine.export_state(0.0)["arbiters"] == fresh.export_state(0.0)["arbiters"]
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_removing_the_entry_removes_the_control_state(hass, mqtt_mock, hass_storage):
+    entry = await _setup(hass, CONTROL)
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.aquarea.logic.control.model import Actuator
+
+    control = hass.data[DOMAIN][entry.entry_id]["control"]
+    control.engine.arbiters[Actuator.SHIFT].override_until = dt_util.utcnow().timestamp() + 600
+    control.async_evaluate()
+    await control.async_flush()
+    assert _state_key(entry) in hass_storage
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _state_key(entry) not in hass_storage
+
+
 # --- heartbeat and firmware info ---
 
 

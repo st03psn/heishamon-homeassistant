@@ -1,6 +1,7 @@
 """Runs the enabled modules and the arbiters on each snapshot."""
 from __future__ import annotations
 
+import logging
 from collections import deque
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -18,6 +19,9 @@ from .modules import (
     ShiftBaseModule,
 )
 from .params import ControlParams
+from .persist import STATE_VERSION
+
+_LOGGER = logging.getLogger(__name__)
 from .window import SampleWindow
 
 # room windows keep this much history, outdoor windows this much
@@ -90,6 +94,40 @@ class ControlEngine:
         """Actuators that at least one enabled module works on."""
         used = {a for module in self.modules for a in module.actuators}
         return [a for a in Actuator if a in used]
+
+    def export_state(self, now: float) -> dict[str, Any]:
+        """What survives a restart, as plain data (see persist.py)."""
+        return {
+            "version": STATE_VERSION,
+            "saved_at": now,
+            "modules": {module.key: module.export_state() for module in self.modules},
+            "arbiters": {a.value: arbiter.export_state() for a, arbiter in self.arbiters.items()},
+        }
+
+    def restore_state(self, data: Any, now: float) -> None:
+        """Take saved state back. Unknown, wrong or half-valid data is ignored."""
+        if not isinstance(data, dict) or data.get("version") != STATE_VERSION:
+            return
+        modules = data.get("modules")
+        if isinstance(modules, dict):
+            for module in self.modules:
+                saved = modules.get(module.key)
+                if isinstance(saved, dict):
+                    self._restore_one(module.key, module.restore_state, saved, now)
+        arbiters = data.get("arbiters")
+        if isinstance(arbiters, dict):
+            for actuator, arbiter in self.arbiters.items():
+                saved = arbiters.get(actuator.value)
+                if isinstance(saved, dict):
+                    self._restore_one(actuator.value, arbiter.restore_state, saved, now, self.params)
+
+    @staticmethod
+    def _restore_one(name: str, restore: Any, saved: dict, *args: Any) -> None:
+        """One part at a time: a bad part must not stop the parts behind it."""
+        try:
+            restore(saved, *args)
+        except Exception:  # noqa: BLE001 - saved data is not trusted
+            _LOGGER.debug("Control state of %s not restored", name, exc_info=True)
 
     def evaluate(self, snapshot: ControlSnapshot) -> dict[Actuator, Decision]:
         """Run all modules and arbiters; nothing is written."""
