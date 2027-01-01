@@ -69,7 +69,7 @@ The operating state is derived from TOP0, TOP4, TOP8, TOP20, TOP26 and TOP44. Te
 
 ### Commands the heat pump does not take over
 
-A command is repeated up to three times when the heat pump does not report the new value. After the last attempt a Repairs issue names the entity, and the event `aquarea_command_failed` is fired (entity, expected and reported value) for automations. The issue disappears when the next command of that entity is taken over.
+A command is repeated up to three times when the heat pump does not report the new value. A command that sets the value the heat pump already has is sent once and is no failure. After the last attempt a Repairs issue names the entity, and the event `aquarea_command_failed` is fired (entity, expected and reported value) for automations. The issue disappears when the next command of that entity is taken over.
 
 ### Settings that depend on other settings
 
