@@ -33,6 +33,15 @@ class PendingCommand:
             self.received_values = []
 
 
+def _value_kind(value: Any) -> str:
+    """Kind of a reported value: climate and DHW entities report temperatures and modes."""
+    if isinstance(value, bool):
+        return "bool"
+    if isinstance(value, (int, float)):
+        return "number"
+    return "other"
+
+
 class CommandRetryMixin:
     """Mixin to add command retry capability to HeishaMon entities.
 
@@ -59,6 +68,8 @@ class CommandRetryMixin:
         self._total_retries: int = 0
         self._failed_commands: int = 0
         self._last_retry_time: Optional[datetime] = None
+        # last value reported by the heat pump for each kind of value, never an optimistic one
+        self._last_reported: dict[str, Any] = {}
 
     async def register_command(
         self,
@@ -113,6 +124,8 @@ class CommandRetryMixin:
         Args:
             received_value: The value received in the state update
         """
+        self._last_reported[_value_kind(received_value)] = received_value
+
         if self._pending_command is None:
             return
 
@@ -131,6 +144,13 @@ class CommandRetryMixin:
                 f"{self.name}: Received value {received_value} does not match expected {self._pending_command.expected_value}, "
                 f"waiting for confirmation or retry"
             )
+
+    def _already_reported(self, expected_value: Any, tolerance: Optional[float]) -> bool:
+        """Check if the last value reported by the heat pump is the expected one."""
+        kind = _value_kind(expected_value)
+        return kind in self._last_reported and self._values_match(
+            self._last_reported[kind], expected_value, tolerance
+        )
 
     def _values_match(self, value1: Any, value2: Any, tolerance: Optional[float]) -> bool:
         """Check if two values match, with optional tolerance for numeric values.
@@ -175,6 +195,18 @@ class CommandRetryMixin:
             await asyncio.sleep(delay)
 
             if self._pending_command is None:
+                return
+
+            # HeishaMon only publishes changes: a command that sets the value the heat pump already
+            # has is never answered. Checked here and not when sending, so a command that replaces
+            # another one still sees what the first one changed in the meantime.
+            if self._already_reported(self._pending_command.expected_value, self._pending_command.tolerance):
+                _LOGGER.debug(
+                    f"{self.name}: No new state, but {self._pending_command.expected_value} is already reported"
+                )
+                self._cancel_pending_command()
+                self._clear_command_failure()
+                self.async_write_ha_state()
                 return
 
             # Check if we've exceeded max retries
@@ -233,7 +265,10 @@ class CommandRetryMixin:
         issue_id = self._command_issue_id
         if hass is None or issue_id is None:
             return
-        received = str(received_values[-1]) if received_values else "-"
+        received = self._last_reported.get(_value_kind(expected_value))
+        if received is None:
+            received = received_values[-1] if received_values else None
+        received = "-" if received is None else str(received)
         hass.bus.async_fire(
             EVENT_COMMAND_FAILED,
             {
